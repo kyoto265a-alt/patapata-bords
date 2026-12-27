@@ -33,6 +33,18 @@ main{max-width:1320px;margin:0 auto;padding:12px 8px 8px}
 .chip{min-height:42px;border-radius:8px;padding:6px 12px;background:#232323;color:#e8e2d6;font-size:15px;font-weight:600}
 .chip.active{background:#f2ede2;color:#171310}
 .foot{margin:20px 4px 0;padding-bottom:16px;font-size:12px;line-height:1.7;color:#8a8272}
+/* ダブルタップで操作パネルを消す／戻す */
+body{touch-action:manipulation}
+#board{touch-action:manipulation}
+body.panel-hidden #controlPanel{display:none}
+body.panel-hidden .fs-stage:fullscreen .fs-controls,
+body.panel-hidden .fs-stage.fs-pseudo .fs-controls,
+body.panel-hidden .fs-stage:fullscreen .fs-note,
+body.panel-hidden .fs-stage.fs-pseudo .fs-note,
+body.panel-hidden .fs-stage:fullscreen .fs-rotate-hint,
+body.panel-hidden .fs-stage.fs-pseudo .fs-rotate-hint{display:none}
+body.panel-hidden .fs-stage:fullscreen .board,
+body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5cqw)}
 /* 羽田空港パタパタ board. All sizes in cqw against the board
    container so the whole housing scales like the real sign,
    phone width first. */
@@ -527,13 +539,16 @@ main{max-width:1320px;margin:0 auto;padding:12px 8px 8px}
     <p class="fs-rotate-hint">横向きにするともっと大きく表示されます</p>
   </div>
 
+  <div id="controlPanel">
   <div class="status"><span class="day" id="dayLabel"></span><span class="live" id="liveLabel"></span></div>
   <div class="controls" id="controls"></div>
   <button type="button" class="wide" id="fsBtn">全画面表示<small>タブレットで大きく表示</small></button>
   <p class="note" id="fsNote2" role="status" hidden></p>
   <button type="button" class="wide" id="saveBtn">単体ファイルとして保存<small>1つのHTMLで保存</small></button>
+  <p class="note">表示器をダブルタップすると操作パネルが消えます。もう一度ダブルタップすると戻ります。</p>
   <div id="selectors"></div>
   <p class="foot">京急 羽田空港第1・第2ターミナル駅 1・2番線の発車案内です。時刻表は2026年11月21日改正の実際の発車時刻（番線つき）で、このファイルの中に入っています。運行情報は京急公式「鉄道運行情報」への連動を試み、読めないときは時刻表表示のままになります。</p>
+  </div>
 </main>
 <script>
 "use strict";
@@ -1160,6 +1175,45 @@ makeButton(fsControls,"パタパタ起動","fs-control-btn fs-control-btn-launch
 makeButton(fsControls,"次へ","fs-control-btn",advance,"next");
 makeButton(fsControls,"音：オン","fs-control-btn",toggleSound,"sound");
 makeButton(fsControls,"全画面を終了","fs-control-btn fs-control-btn-exit",toggleFullscreen,null);
+
+/* ダブルタップで操作パネルを消す／戻す。ボタンなどの操作要素の
+   上では判定しない（連打でボタンが2回働くのを避けるため）。
+   表示器や背景など、操作要素でない場所のダブルタップで切り替える。
+   消した状態で単体ファイル保存されても、開き直すとパネルは出る。 */
+var panelHidden=false;
+document.body.classList.remove("panel-hidden");
+function setPanelHidden(hidden){
+  panelHidden=hidden;
+  document.body.classList.toggle("panel-hidden",hidden);
+  if(hidden&&document.activeElement&&document.activeElement.blur
+     &&document.activeElement!==document.body){
+    document.activeElement.blur();
+  }
+}
+var tapStart=null, lastTap=null;
+document.addEventListener("pointerdown",function(e){
+  tapStart={x:e.clientX,y:e.clientY,t:Date.now(),id:e.pointerId};
+});
+document.addEventListener("pointerup",function(e){
+  if(!tapStart||e.pointerId!==tapStart.id) return;
+  var start=tapStart; tapStart=null;
+  if(Date.now()-start.t>500) { lastTap=null; return; }
+  if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>12) { lastTap=null; return; }
+  if(e.target&&e.target.closest
+     &&e.target.closest("button,a,input,select,textarea,label,[contenteditable]")){
+    lastTap=null; return;
+  }
+  var now=Date.now();
+  if(lastTap&&now-lastTap.t<=350
+     &&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=48){
+    lastTap=null;
+    e.preventDefault();
+    setPanelHidden(!panelHidden);
+  }else{
+    lastTap={x:e.clientX,y:e.clientY,t:now};
+  }
+});
+document.addEventListener("pointercancel",function(){ tapStart=null; lastTap=null; });
 
 /* save this single file (standalone copy) */
 document.getElementById("saveBtn").addEventListener("click",function(){

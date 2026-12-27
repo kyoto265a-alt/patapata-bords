@@ -13,6 +13,20 @@ button{font:inherit;border:0;cursor:pointer;min-height:36px;-webkit-tap-highligh
 main{width:100%;padding:12px 8px 8px}
 @media(min-width:640px){main{padding-left:12px;padding-right:12px}}
 .controls{margin:0 auto;width:100%;max-width:1320px}
+.board,.controls{touch-action:manipulation}
+/* Double-tap (board or empty area) hides the control panel for a
+   clean display-only view; double-tap again brings it back. */
+body.controls-hidden .controls{display:none}
+body.controls-hidden main{min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
+body.controls-hidden .fs-stage{width:100%}
+body.controls-hidden .fs-stage:fullscreen .fs-controls,
+body.controls-hidden .fs-stage.fs-pseudo .fs-controls,
+body.controls-hidden .fs-stage:fullscreen .fs-note,
+body.controls-hidden .fs-stage.fs-pseudo .fs-note,
+body.controls-hidden .fs-stage:fullscreen .fs-rotate-hint,
+body.controls-hidden .fs-stage.fs-pseudo .fs-rotate-hint{display:none}
+body.controls-hidden .fs-stage:fullscreen .board,
+body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),58.5cqw)}
 .status{margin-top:12px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 4px;font-size:13px;color:#b8b0a0}
 .status .right{text-align:right}
 .grid2{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -675,6 +689,7 @@ main{width:100%;padding:12px 8px 8px}
   </div>
   <button type="button" class="btn wide-btn" id="fsBtn">全画面表示<small>タブレットで大きく表示</small></button>
   <button type="button" class="btn wide-btn" id="saveBtn">この表示器を保存<small>単体HTMLファイルとして</small></button>
+  <p class="note">表示器をダブルタップすると操作パネルが消えます。もう一度ダブルタップすると戻ります。</p>
   <p class="note" id="fsNote2" role="status" hidden></p>
   <div class="group"><h2>種別</h2><div class="chips" id="typeChips"></div></div>
   <div class="group"><h2>行先の表示</h2><div class="chips" id="indicationChips"></div></div>
@@ -1354,6 +1369,31 @@ document.getElementById("fsSound").addEventListener("click",toggleSound);
 window.addEventListener("pointerdown",unlockFlapSound);
 window.addEventListener("keydown",unlockFlapSound);
 
+/* ---- double-tap hides / shows the control panel ----
+   A quick double tap on the board (or any empty area, including
+   the panel's background) toggles the panel. Taps on buttons and
+   links never count, so rapid button presses can't hide it by
+   accident, and a scroll (pointercancel / movement) resets it. */
+var lastTapAt=0,lastTapX=0,lastTapY=0,tapStart=null;
+document.addEventListener("pointerdown",function(e){
+ if(e.button!==undefined&&e.button!==0){tapStart=null;return;}
+ if(e.target&&e.target.closest&&e.target.closest("button,a,input,select,textarea,label")){
+  tapStart=null;lastTapAt=0;return;}
+ tapStart={at:Date.now(),x:e.clientX,y:e.clientY,id:e.pointerId};});
+document.addEventListener("pointerup",function(e){
+ if(!tapStart||e.pointerId!==tapStart.id)return;
+ var now=Date.now(),duration=now-tapStart.at;
+ var dx=e.clientX-tapStart.x,dy=e.clientY-tapStart.y;
+ tapStart=null;
+ if(duration>350||dx*dx+dy*dy>144){lastTapAt=0;return;}
+ var lx=e.clientX-lastTapX,ly=e.clientY-lastTapY;
+ if(now-lastTapAt<400&&lx*lx+ly*ly<2304){
+  lastTapAt=0;
+  document.body.classList.toggle("controls-hidden");
+  e.preventDefault();
+ }else{lastTapAt=now;lastTapX=e.clientX;lastTapY=e.clientY;}});
+document.addEventListener("pointercancel",function(){tapStart=null;lastTapAt=0;});
+
 /* ---- fullscreen: width auto-expands to the screen ---- */
 var stage=document.getElementById("stage"),pseudoFullscreen=false,fullscreenNote=null;
 function fullscreenActive(){return !!document.fullscreenElement||pseudoFullscreen;}
@@ -1396,7 +1436,8 @@ document.getElementById("saveBtn").addEventListener("click",function(){
  ["row0","row1","posStrip","typeChips","indicationChips","remarkChips","planeBox"].forEach(function(id){
   var el=clone.querySelector("#"+id);if(el)el.innerHTML="";});
  var st=clone.querySelector("#stage");if(st)st.classList.remove("fs-pseudo");
- var bd=clone.querySelector("body");if(bd)bd.removeAttribute("style");
+ var bd=clone.querySelector("body");
+ if(bd){bd.removeAttribute("style");bd.classList.remove("controls-hidden");}
  clone.querySelectorAll("[hidden]").forEach(function(el){el.hidden=true;});
  var html="<!doctype html>\n"+clone.outerHTML;
  var blob=new Blob([html],{type:"text/html;charset=utf-8"});
