@@ -1067,12 +1067,17 @@ var stripCurrent=null,stripRaf=0;
 function renderStripFace(topFace,bottomFace){
  stripTop.innerHTML=plateFaceHTML(topFace);
  stripBottom.innerHTML=plateFaceHTML(bottomFace);}
-function updateStrip(platform,nearby,liveOk){
+function updateStrip(platform,nearby,liveOk,delayHint,pending){
  var mine=(nearby||[]).filter(function(t){return t.direction===platform
    &&t.typeName==="普通"&&placeIndex(t.place,platform)>=0;})
   .sort(function(a,b){return placeRank(a.place,platform)-placeRank(b.place,platform);});
  var arrows=[],estimated=false;
- if(liveOk){
+ if(!liveOk&&pending){
+  /* 初回の走行位置取得が終わるまでは推定の矢印を出さない。
+     時刻表だけだと、2分遅れでまだ京成高砂手前の19:46発でも
+     「当駅」と出て、取得できた瞬間に京成高砂へ戻ってしまう
+     (2026-12-27 19:46発で指摘)。取得が失敗してから推定する。 */
+ }else if(liveOk){
   /* 走行位置が取れているときはそれをそのまま信じる。帯の範囲
      (2番線なら四ツ木〜当駅) に普通がいなければ矢印なし。
      以前はここで時刻表推定に落ち、発車11分前でも京成高砂に
@@ -1082,11 +1087,15 @@ function updateStrip(platform,nearby,liveOk){
    arrows.push({index:index,name:STRIP_STATIONS[platform][index],main:arrows.length===0});});
  }else{
   /* 走行位置が取れないときだけ、発車までの時間から推定する。
-     帯の外 (おおむね10分以上前) なら矢印を出さない。 */
+     帯の外 (おおむね10分以上前) なら矢印を出さない。遅れが
+     分かっているとき (運行情報・直近の走行位置) はその分だけ
+     推定を後ろへずらす。遅れた列車を時刻表どおり当駅まで
+     進めてしまわないため (2026-12-27 19:46発・2分遅れ)。 */
   estimated=true;
   var now=jstNow(),deps=departures(now.dayType,platform);
   var idx=nextStoppingIndex(deps,nextIndex(deps,now.minutes));
-  var until=entryAt(deps,idx).minutes-jstMinutesFloat();
+  var until=entryAt(deps,idx).minutes-jstMinutesFloat()
+   +Math.max(0,Math.min(60,delayHint||0));
   if(until<-60)until+=1440;
   var limits=platform===2?[1.5,3.5,6,7.5,9.5]:[1.5,4,6.5,8.5,11];
   var index=-1;
@@ -1378,7 +1387,20 @@ function update(forceSpin){
   prevRows=rows;prevSignature=signature;
  }
  var posOk=!!(liveData&&liveData.ok&&liveData.position);
- updateStrip(state.platform,posOk?liveData.position.nearby:[],posOk);
+ /* 推定用の遅れ: 直近の走行位置でこの番線に一番近い普通の遅れを
+    優先し、なければ運行情報の遅れを使う。走行位置が失効した
+    あとの推定でも、遅れた列車を当駅まで進めないため。 */
+ var delayHint=0;
+ if(lastPosition&&Date.now()-lastPositionAt<=20*60000){
+  var near=(lastPosition.nearby||[]).filter(function(t){
+   return t.direction===state.platform;})
+   .sort(function(a,b){return placeRank(a.place,state.platform)
+    -placeRank(b.place,state.platform);});
+  if(near.length)delayHint=near[0].delayMinutes||0;}
+ if(!delayHint&&liveData&&liveData.operation)
+  delayHint=liveData.operation.delayMinutes||0;
+ updateStrip(state.platform,posOk?liveData.position.nearby:[],posOk,
+  delayHint,livePending);
  document.getElementById("dayType").textContent=
   state.now.dayType==="holiday"?"土休日ダイヤ":"平日ダイヤ";
  var liveText=null;
