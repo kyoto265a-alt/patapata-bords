@@ -126,12 +126,35 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),4
   white-space: nowrap;
 }
 
-.board-platform {
+.board-platform-wrap {
+  position: relative;
   flex: none;
+}
+
+.board-platform {
   font-size: 8.6cqw;
   font-weight: 800;
   line-height: 0.95;
   padding-right: 0.5cqw;
+}
+
+/* 受信中だけ、番線数字の上の余白にかなり小さい白文字で出す
+   (うーちゃん, 2026-12-27)。絶対配置なので表示器のレイアウトは
+   動かない。固まっているのか受信中なのか分かるように。 */
+.board-receiving {
+  position: absolute;
+  right: 0.4cqw;
+  top: -2.05cqw;
+  color: #ffffff;
+  font-size: 1.9cqw;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.board-receiving[hidden] {
+  display: none;
 }
 
 .board-labels,
@@ -684,7 +707,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),4
           <div class="board-direction"><span id="direction"></span><span class="board-plane-box" id="planeBox"></span></div>
           <div class="board-direction-en" id="directionEn"></div>
         </div>
-        <div class="board-platform" id="platformNum" aria-hidden="true">2</div>
+        <div class="board-platform-wrap"><div class="board-receiving" id="receiving" aria-hidden="true">受信中</div><div class="board-platform" id="platformNum" aria-hidden="true">2</div></div>
       </div>
       <div class="board-labels" aria-hidden="true">
         <div class="board-label">種別<small>Train</small></div>
@@ -1067,9 +1090,11 @@ var stripCurrent=null,stripRaf=0;
 function renderStripFace(topFace,bottomFace){
  stripTop.innerHTML=plateFaceHTML(topFace);
  stripBottom.innerHTML=plateFaceHTML(bottomFace);}
-function updateStrip(platform,nearby,liveOk,delayHint,pending){
+function updateStrip(platform,nearby,liveOk,delayHint,pending,heldInfo){
  var mine=(nearby||[]).filter(function(t){return t.direction===platform
-   &&t.typeName==="普通"&&placeIndex(t.place,platform)>=0;})
+   &&(t.typeName==="普通"
+     ||(platform===2&&t.typeName==="スカイライナー"))
+   &&placeIndex(t.place,platform)>=0;})
   .sort(function(a,b){return placeRank(a.place,platform)-placeRank(b.place,platform);});
  var arrows=[],estimated=false;
  if(!liveOk&&pending){
@@ -1079,7 +1104,8 @@ function updateStrip(platform,nearby,liveOk,delayHint,pending){
      (2026-12-27 19:46発で指摘)。取得が失敗してから推定する。 */
  }else if(liveOk){
   /* 走行位置が取れているときはそれをそのまま信じる。帯の範囲
-     (2番線なら四ツ木〜当駅) に普通がいなければ矢印なし。
+     (2番線なら四ツ木〜当駅、スカイライナーは青砥〜当駅) に
+     列車がいなければ矢印なし。
      以前はここで時刻表推定に落ち、発車11分前でも京成高砂に
      いるように表示していた (2026-12-27 19:46発で指摘)。 */
   mine.slice(0,3).forEach(function(t){var index=placeIndex(t.place,platform);
@@ -1093,9 +1119,18 @@ function updateStrip(platform,nearby,liveOk,delayHint,pending){
      進めてしまわないため (2026-12-27 19:46発・2分遅れ)。 */
   estimated=true;
   var now=jstNow(),deps=departures(now.dayType,platform);
-  var idx=nextStoppingIndex(deps,nextIndex(deps,now.minutes));
-  var until=entryAt(deps,idx).minutes-jstMinutesFloat()
-   +Math.max(0,Math.min(60,delayHint||0));
+  var until;
+  if(heldInfo&&heldInfo.platform===platform){
+   /* 遅れて残している列車 (下の held) の推定位置。時刻表の
+      次の列車ではなく、その列車の発車時刻＋遅れで見る。
+      19:46発が2分遅れなら19:47でも当駅付近の推定になる。 */
+   until=heldInfo.eff-jstMinutesFloat()
+    +Math.max(0,Math.min(60,heldInfo.delay||delayHint||0));
+  }else{
+   var idx=nextStoppingIndex(deps,nextIndex(deps,now.minutes));
+   until=entryAt(deps,idx).minutes-jstMinutesFloat()
+    +Math.max(0,Math.min(60,delayHint||0));
+  }
   if(until<-60)until+=1440;
   var limits=platform===2?[1.5,3.5,6,7.5,9.5]:[1.5,4,6.5,8.5,11];
   var index=-1;
@@ -1104,7 +1139,7 @@ function updateStrip(platform,nearby,liveOk,delayHint,pending){
  }
  var target={platform:platform,arrows:arrows};
  stripChip.hidden=!estimated;
- stripEl.setAttribute("aria-label","列車走行位置。"+platform+"番線の普通列車は"
+ stripEl.setAttribute("aria-label","列車走行位置。"+platform+"番線の列車は"
   +(arrows.length?(estimated?"時刻表からの推定で":"")
     +arrows.map(function(a){return a.name;}).join("、")+"付近です"
    :"表示範囲内にいません"));
@@ -1229,17 +1264,41 @@ function parseTrainPosition(json){
       北総方面の普通だけを拾うので3・4どちらでも安全。 */
    var downBs=(station.id==="E010"||station.id==="E011")?["3","4"]:["2"];
    if(downBs.indexOf(tr.bs)>=0)pushNearby(tr,2,station.id);});});
+ /* スカイライナー下り (上野→成田空港) は押上線の四ツ木・京成立石を
+    通らず青砥から帯の範囲に入る。列車走行位置で青砥に出たら、
+    そこから赤い矢印の帯に出す (うーちゃん, 2026-12-27)。
+    青砥より手前 (京成本線) では出さない。青砥→京成高砂の区間は
+    D011、京成高砂→新柴又は D211。 */
+ var skyliner=[];
+ function pushSkyliner(tr,place){if(tr.sy!=="0")return;
+  var destName=ZAISEN_DEST_NAMES[tr.ik]||null;
+  if(destName!=="成田空港"&&destName!=="空港第2ビル")return;
+  skyliner.push({direction:2,place:place,typeName:"スカイライナー",
+   destName:destName,
+   delayMinutes:isFinite(Number(tr.dl))?Number(tr.dl):0,trainNo:tr.no});}
+ (data.EK||[]).forEach(function(section){
+  if(section.id==="D011"||section.id==="D211")
+   section.tr.forEach(function(tr){pushSkyliner(tr,section.id);});});
+ (data.TS||[]).forEach(function(station){
+  if(station.id==="E010"||station.id==="E011")
+   station.tr.forEach(function(tr){pushSkyliner(tr,station.id);});
+  else if(station.id==="E211")station.tr.forEach(function(tr){
+   if(tr.bs==="2")pushSkyliner(tr,"E211");});});
  return{updatedAt:String(dt.hh).padStart(2,"0")+":"+String(dt.mm).padStart(2,"0"),
-  trains:trains,nearby:nearby};}
+  trains:trains,nearby:nearby,skyliner:skyliner};}
 var liveData=null,livePending=true,liveRefreshing=false;
 var lastOperation=null,lastOperationAt=0,lastPosition=null,lastPositionAt=0;
+/* 受信中表示: 運行情報・列車走行位置を取りに行っている間だけ、
+   番線数字の上の余白に小さい白文字で出す (うーちゃん, 2026-12-27)。 */
+var receivingEl=document.getElementById("receiving");
+function setReceiving(on){if(receivingEl)receivingEl.hidden=!on;}
 function refreshLive(){
- if(liveRefreshing)return;liveRefreshing=true;
+ if(liveRefreshing)return;liveRefreshing=true;setReceiving(true);
  var opP=fetchOperationInfo().catch(function(){return null;});
  var posP=fetchText(ZAISEN_TRAFFIC_URL+"?t="+Date.now())
   .then(parseTrainPosition).catch(function(){return null;});
  Promise.all([opP,posP]).then(function(results){
-  liveRefreshing=false;livePending=false;
+  liveRefreshing=false;livePending=false;setReceiving(false);
   var now=Date.now();
   if(results[0]){lastOperation=results[0];lastOperationAt=now;}
   if(results[1]){lastPosition=results[1];lastPositionAt=now;}
@@ -1249,7 +1308,7 @@ function refreshLive(){
   var position=(lastPosition&&now-lastPositionAt<=5*60000)?lastPosition:null;
   liveData=(!operation&&!position)?{ok:false,operation:null,position:null}
    :{ok:true,operation:operation,position:position};
-  update(false);},function(){liveRefreshing=false;livePending=false;});}
+  update(false);},function(){liveRefreshing=false;livePending=false;setReceiving(false);});}
 /* ---- board state (same behaviour as the original) ---- */
 var FIELD_KINDS=["type","dest","time","time","remarks"];
 var FIELD_LABELS=["種別","行先","時","分","備考"];
@@ -1280,46 +1339,222 @@ function applyOverrides(row,overrides){
  if(overrides.type!==null)out.typeIndex=overrides.type;
  if(overrides.remarks!==null)out.remarkIndex=overrides.remarks;
  return out;}
+/* ---- 遅れた列車を、新柴又に来るまで消さない ----
+   19:46発が2分遅れていても、時刻になっただけで次の20:06発に
+   切り替わってしまっていた (うーちゃん, 2026-12-27)。走行位置で
+   その列車がまだ当駅より手前にいる／当駅にいる間は、発車時刻を
+   過ぎても上段に残し、下段に次の列車を出す。当駅に着いて発車し
+   走行位置から消えたら、そこで初めて次へ切り替える。
+   走行位置が取れないときは、分かっている遅れ分だけ残す。 */
+var heldState={};
+var currentHeldInfo=null;
+function effDepMinutes(dep,nowFloat){
+ var m=dep.minutes;
+ if(m>=1440&&nowFloat<360)return m-1440;
+ if(m<360&&nowFloat>=1200)return m+1440;
+ return m;}
+function remainingMinutes(train,platform){
+ if(train.where==="atStation"||train.place==="E211")return 0;
+ if(train.where==="approaching")return 1;
+ var idx=placeIndex(train.place,platform);
+ var table=platform===2?[1,2.5,4.75,6.75,8.5]:[1,3,5.5,7.5,9.5];
+ return idx>=0?table[idx]:1;}
+function nearestLiveLocal(live,platform){
+ if(!live||!live.position)return null;
+ var nearby=(live.position.nearby||[]).filter(function(t){
+   return t.direction===platform&&t.typeName==="普通"
+    &&placeIndex(t.place,platform)>=0;})
+  .sort(function(a,b){
+   return placeRank(a.place,platform)-placeRank(b.place,platform);});
+ if(nearby.length)return nearby[0];
+ var trains=(live.position.trains||[]).filter(function(t){
+  return t.direction===platform&&t.typeName==="普通";});
+ return trains.find(function(t){return t.where==="atStation";})
+  ||trains.find(function(t){return t.where==="approaching";})||null;}
+/* 走行位置の普通列車が、時刻表のどの発車時刻の列車か当てる。
+   予定発車時刻 ≒ 現在時刻＋当駅までの残り時間−遅れ。行先が
+   合うものを優先する。 */
+function matchLiveLocal(deps,platform,train,nowFloat){
+ var remaining=remainingMinutes(train,platform);
+ var est=nowFloat+remaining-(train.delayMinutes||0);
+ var destIdx=destIndexByName(train.destName);
+ var best=null,bestDest=null;
+ deps.forEach(function(dep,i){if(dep.kind!=="departure")return;
+  var eff=effDepMinutes(dep,nowFloat);
+  var cand={index:i,dep:dep,eff:eff,diff:Math.abs(eff-est)};
+  if(!best||cand.diff<best.diff)best=cand;
+  if(destIdx!==null&&dep.destIndex===destIdx
+   &&(!bestDest||cand.diff<bestDest.diff))bestDest=cand;});
+ var chosen=(bestDest&&bestDest.diff<=12)?bestDest:best;
+ if(!chosen)return null;
+ if(chosen.diff>(chosen===bestDest?12:8)){
+  /* 当駅付近まで来ている列車は、多少ずれても直近の発車時刻の
+     列車として残す。次の列車に切り替えてしまうよりよい。 */
+  var fb=bestDest||best;
+  if(remaining<=1&&fb&&fb.diff<=30&&fb.eff<=nowFloat+2)return fb;
+  return null;}
+ if(chosen.eff>nowFloat+16)return null;
+ return chosen;}
+function releaseHeld(platform,minutes){
+ heldState[platform]={releasedMinutes:minutes,releasedAt:Date.now()};}
+function isReleased(platform,minutes){
+ var h=heldState[platform];
+ return !!(h&&h.releasedMinutes===minutes
+  &&Date.now()-h.releasedAt<45*60000);}
+/* 走行位置で直接当てられなかったときの残し方:
+   - 直前まで見えていた列車は、当駅付近で消えたら発車したものと
+     して次へ。手前で消えたら、予定＋遅れの時刻までは残す
+     (取得の欠けや運休でも、そこで必ず切り替わる)。
+   - 見えていなくても遅れが分かっていれば、その分だけ残す
+     (帯の範囲より手前で遅れている場合など)。 */
+function rememberedOrDelayHold(deps,platform,live,nowFloat,opDelay,dayType){
+ var delay=opDelay||0;
+ if(lastPosition&&Date.now()-lastPositionAt<=20*60000){
+  var near=(lastPosition.nearby||[]).filter(function(t){
+    return t.direction===platform&&t.typeName==="普通";})
+   .sort(function(a,b){
+    return placeRank(a.place,platform)-placeRank(b.place,platform);});
+  if(near.length)delay=Math.max(delay,near[0].delayMinutes||0);}
+ var h=heldState[platform];
+ if(h&&h.minutes!==undefined&&h.dayType===dayType){
+  var dep=entryAt(deps,h.index);
+  if(dep.minutes===h.minutes&&dep.kind==="departure"){
+   var eff=effDepMinutes(dep,nowFloat);
+   var hDelay=Math.max(h.delayMinutes||0,delay);
+   var held={index:h.index,dep:dep,eff:eff,delay:hDelay,
+    train:null,source:"remembered"};
+   if(live&&live.position){
+    var stillListed=false;
+    if(h.trainNo){
+     stillListed=((live.position.nearby||[])
+       .concat(live.position.trains||[])).some(function(t){
+       return t.direction===platform&&t.trainNo===h.trainNo;});}
+    if(stillListed)return held;
+    if(h.seenClose||nowFloat>=eff+hDelay+1){
+     releaseHeld(platform,h.minutes);return null;}
+    return held;}
+   if(nowFloat<eff+hDelay+1)return held;
+   releaseHeld(platform,h.minutes);return null;}}
+ if(delay<=0)return null;
+ var best=null;
+ deps.forEach(function(dep,i){if(dep.kind!=="departure")return;
+  var eff=effDepMinutes(dep,nowFloat);
+  if(eff<=nowFloat&&nowFloat<eff+delay+1
+   &&!isReleased(platform,dep.minutes)
+   &&(!best||eff>best.eff))
+   best={index:i,dep:dep,eff:eff,delay:delay,train:null,source:"delay"};});
+ return best;}
 function liveRows(base,live,platform,depIndex,dayType){
- /* 運行情報と列車走行位置は独立に使う: 片方だけ取れても連動する。 */
- if(!live||!live.ok||(!live.operation&&!live.position))return base;
+ currentHeldInfo=null;
+ /* 運行情報と列車走行位置は独立に使う: 片方だけ取れても連動する。
+    どちらも取れていなくても、直前まで見えていた遅れた列車や
+    直近の遅れが分かっていれば、その分だけ残す。 */
+ var hasLive=!!(live&&live.ok&&(live.operation||live.position));
+ var remembered=heldState[platform];
+ if(!hasLive&&!(remembered&&remembered.minutes!==undefined)
+  &&!(lastPosition&&Date.now()-lastPositionAt<=20*60000))return base;
  var deps=departures(dayType,platform);
- var opRemark=live.operation
+ var nowFloat=jstMinutesFloat();
+ var opRemark=(live&&live.operation)
   ?remarkIndexForDelay(live.operation.delayMinutes,live.operation.delayed):0;
+ var opDelay=(live&&live.operation&&live.operation.delayMinutes)||0;
  var stopIdx=nextStoppingIndex(deps,depIndex);
  var nextStopping=departureRow(deps,stopIdx);
- if(live.operation&&live.operation.suspended)
-  return[indicationRow("運転を見合わせています"),nextStopping];
- var trains=((live.position&&live.position.trains)||[]).filter(function(t){
-  return t.direction===platform;});
- if(trains.length===0){
+ function heldRow(h){
+  var train=h.train||null;
+  var di=h.dep.destIndex;
+  if(train&&train.destName){
+   var liveDi=destIndexByName(train.destName);
+   if(liveDi!==null)di=liveDi;}
+  var delay=train?(train.delayMinutes||0):(h.delay||0);
+  return{typeIndex:0,destIndex:di,minutes:h.dep.minutes,
+   /* この列車の遅れが5分以下と分かっているときは、運行情報側の
+      遅れ表示で上書きしない。 */
+   remarkIndex:(delay>0&&delay<=5)?0
+    :(remarkIndexForDelay(delay,false)||opRemark)};}
+ /* 残す列車を決める。走行位置の普通列車を時刻表に当て、
+    当てられなければ記憶・遅れで残す。 */
+ var localTrain=nearestLiveLocal(live,platform);
+ var held=null;
+ if(localTrain){
+  var matched=matchLiveLocal(deps,platform,localTrain,nowFloat);
+  if(matched){
+   held={index:matched.index,dep:matched.dep,eff:matched.eff,
+    train:localTrain,delay:localTrain.delayMinutes||0,source:"live"};
+   heldState[platform]={minutes:matched.dep.minutes,index:matched.index,
+    dayType:dayType,trainNo:localTrain.trainNo,
+    delayMinutes:localTrain.delayMinutes||0,
+    seenClose:placeIndex(localTrain.place,platform)===0
+     ||localTrain.where==="atStation"
+     ||localTrain.where==="approaching",
+    lastSeenAt:Date.now()};}}
+ if(!held)
+  held=rememberedOrDelayHold(deps,platform,live,nowFloat,opDelay,dayType);
+ if(held)
+  currentHeldInfo={platform:platform,eff:held.eff,delay:held.delay||0};
+ if(live&&live.operation&&live.operation.suspended)
+  return[indicationRow("運転を見合わせています"),
+   held?heldRow(held):nextStopping];
+ var trains=((live&&live.position&&live.position.trains)||[])
+  .filter(function(t){return t.direction===platform;});
+ var atStation=trains.find(function(t){return t.where==="atStation";});
+ var approaching=trains.find(function(t){return t.where==="approaching";});
+ var primary=atStation||approaching||trains[0]||null;
+ function isPassing(t){return t.typeName!=="普通";}
+ function stoppingRowFromLive(t){var di=destIndexByName(t.destName);
+  return{typeIndex:0,destIndex:di===null?nextStopping.destIndex:di,
+   minutes:nextStopping.minutes,
+   remarkIndex:(t.delayMinutes>0&&t.delayMinutes<=5)?0
+    :(remarkIndexForDelay(t.delayMinutes,false)||opRemark)};}
+ if(primary&&isPassing(primary)){
+  var lower=held?heldRow(held)
+   :(approaching&&!isPassing(approaching))
+    ?stoppingRowFromLive(approaching)
+    :Object.assign({},nextStopping,{remarkIndex:opRemark});
+  return[indicationRow("通　過"),lower];}
+ if(held){
+  var upper=heldRow(held);
+  /* まだ発車時刻前で、その前に通過列車が来る予定なら、
+     上段は通　過のまま、下段にその列車を出す。 */
+  if(held.eff>nowFloat&&isPassingRow(base[0])){
+   var passingDep=entryAt(deps,depIndex);
+   var passingEff=effDepMinutes(passingDep,nowFloat);
+   if(passingDep.kind==="passing"&&passingEff<=held.eff
+    &&passingEff>=nowFloat-1)
+    return[base[0],upper];}
+  /* 当てた列車が時刻表の次の停車列車より後で、その次の列車が
+     まだ未来なら、飛ばさずに時刻表表示のままにする。 */
+  var skipHeld=held.eff>nowFloat&&held.index!==stopIdx
+   &&effDepMinutes(entryAt(deps,stopIdx),nowFloat)>nowFloat;
+  if(!skipHeld){
+   /* 下段は、残した列車の次に来るもの。次が通過列車でまだ
+      来ていない (スカイライナーが青砥〜当駅にいる場合も含む)
+      なら通　過、過ぎていれば次の停車列車。 */
+   var nextDep=entryAt(deps,held.index+1);
+   var skylinerComing=!!(live&&live.position
+    &&live.position.skyliner&&live.position.skyliner.length);
+   var lower2=(atStation&&approaching&&isPassing(approaching))
+     ||(nextDep.kind==="passing"
+       &&(effDepMinutes(nextDep,nowFloat)>=nowFloat-1
+         ||skylinerComing
+         ||(approaching&&isPassing(approaching))))
+    ?indicationRow("通　過")
+    :departureRow(deps,nextStoppingIndex(deps,held.index+1));
+   return[upper,lower2];}}
+ if(trains.length===0||held){
   if(opRemark===0)return base;
   var rows=base.map(function(r){return Object.assign({},r);});
   var target=rows.find(function(r){return r.minutes>=0;});
   if(target)target.remarkIndex=opRemark;
   return rows;}
- var atStation=trains.find(function(t){return t.where==="atStation";});
- var approaching=trains.find(function(t){return t.where==="approaching";});
- var primary=atStation||approaching||trains[0];
- function isPassing(t){return t.typeName!=="普通";}
- function stoppingRowFromLive(t){var di=destIndexByName(t.destName);
-  return{typeIndex:0,destIndex:di===null?nextStopping.destIndex:di,
-   minutes:nextStopping.minutes,
-   /* この列車の遅れが5分以下と分かっているときは、運行情報側の
-      遅れ表示で上書きしない。 */
-   remarkIndex:(t.delayMinutes>0&&t.delayMinutes<=5)?0
-    :(remarkIndexForDelay(t.delayMinutes,false)||opRemark)};}
- if(isPassing(primary)){
-  var lower=(approaching&&!isPassing(approaching))
-   ?stoppingRowFromLive(approaching)
-   :Object.assign({},nextStopping,{remarkIndex:opRemark});
-  return[indicationRow("通　過"),lower];}
- var upper=stoppingRowFromLive(primary);
- var lower2=(atStation&&approaching&&isPassing(approaching))
+ var upper2=stoppingRowFromLive(primary);
+ var nextDep2=entryAt(deps,stopIdx+1);
+ var lower3=(atStation&&approaching&&isPassing(approaching))
+   ||(nextDep2.kind==="passing"
+     &&effDepMinutes(nextDep2,nowFloat)>=nowFloat-1)
   ?indicationRow("通　過")
   :departureRow(deps,nextStoppingIndex(deps,stopIdx+1));
- return[upper,lower2];}
-
+ return[upper2,lower3];}
 var state={platform:2,manual:false,overrides:Object.assign({},NO_OVERRIDES),
  launchRows:null,specialShown:false,specialCount:0,now:jstNow(),depIndex:0};
 state.depIndex=nextIndex(departures(state.now.dayType,2),state.now.minutes);
@@ -1393,14 +1628,16 @@ function update(forceSpin){
  var delayHint=0;
  if(lastPosition&&Date.now()-lastPositionAt<=20*60000){
   var near=(lastPosition.nearby||[]).filter(function(t){
-   return t.direction===state.platform;})
+   return t.direction===state.platform&&t.typeName==="普通";})
    .sort(function(a,b){return placeRank(a.place,state.platform)
     -placeRank(b.place,state.platform);});
   if(near.length)delayHint=near[0].delayMinutes||0;}
  if(!delayHint&&liveData&&liveData.operation)
   delayHint=liveData.operation.delayMinutes||0;
- updateStrip(state.platform,posOk?liveData.position.nearby:[],posOk,
-  delayHint,livePending);
+ updateStrip(state.platform,
+  posOk?(liveData.position.nearby||[])
+   .concat(liveData.position.skyliner||[]):[],posOk,
+  delayHint,livePending,state.manual?null:currentHeldInfo);
  document.getElementById("dayType").textContent=
   state.now.dayType==="holiday"?"土休日ダイヤ":"平日ダイヤ";
  var liveText=null;
@@ -1578,6 +1815,7 @@ document.getElementById("saveBtn").addEventListener("click",function(){
  var clone=document.documentElement.cloneNode(true);
  ["row0","row1","posStrip","typeChips","indicationChips","remarkChips","planeBox"].forEach(function(id){
   var el=clone.querySelector("#"+id);if(el)el.innerHTML="";});
+ var rc=clone.querySelector("#receiving");if(rc)rc.hidden=true;
  var st=clone.querySelector("#stage");if(st)st.classList.remove("fs-pseudo");
  var bd=clone.querySelector("body");
  if(bd){bd.removeAttribute("style");bd.classList.remove("controls-hidden");}
