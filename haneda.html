@@ -852,7 +852,9 @@ function faceHTML(value,kind){
      もう少し小さくしてください）: max 5.6→5.0→4.5→4.0cqw and
      6.0→5.4→4.9→4.4cqw, stretching sideways to still fill the leaf.
      時・分・番線 digits scale with their narrower columns
-     (6.0→5.3cqw) so they keep fitting the flap. */
+     (6.0→5.3cqw) so they keep fitting the flap; 時刻 digits then
+     step down a little further (5.3→4.9cqw,
+     時刻の数字を少しだけ小さくして), 番線 stays 5.3cqw. */
   if(kind==="type"){
     main=fit(value.text,value.plane?8.6:11.0,4.0,0.78);
     subSize=(value.sub&&value.sub.length>12)?"1.25cqw":"1.6cqw";
@@ -869,11 +871,11 @@ function faceHTML(value,kind){
     /* ":" printed on the right side of the hour leaf itself;
        single-digit hour shifts right so the colon stays put.
        Blank leaf (early return above) carries no colon. */
-    main={fontSize:"5.3cqw",transform:value.text.length===1
-      ?"translateX(-50%) scaleX(0.98) translateX(1.3cqw)"
+    main={fontSize:"4.9cqw",transform:value.text.length===1
+      ?"translateX(-50%) scaleX(0.98) translateX(1.2cqw)"
       :"translateX(-50%) scaleX(0.98)"};
   }else{
-    main={fontSize:"5.3cqw",transform:"translateX(-50%) scaleX(0.98)"};
+    main={fontSize:"4.9cqw",transform:"translateX(-50%) scaleX(0.98)"};
   }
   if(kind==="dest") main={fontSize:main.fontSize,transform:main.transform+" translateY(-0.45cqw)"};
   var shown=kind==="hour"?value.text+":":value.text;
