@@ -706,7 +706,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),4
   <div class="group"><h2>種別</h2><div class="chips" id="typeChips"></div></div>
   <div class="group"><h2>行先の表示</h2><div class="chips" id="indicationChips"></div></div>
   <div class="group"><h2>備考</h2><div class="chips" id="remarkChips"></div></div>
-  <p class="footer">運行情報：北総鉄道公式「運行情報」、列車走行位置：京成・北総「列車走行位置」への連動を試みます（約1分ごとに更新）。連動できないときは時刻表表示になります。時刻表は新柴又駅の実際の発車時刻です。平日の通過列車はまだ入っていません。保存したHTMLファイルは、ネットがなくても表示器と音がそのまま動きます。</p>
+  <p class="footer">運行情報：北総鉄道公式「運行情報」、列車走行位置：京成・北総「列車走行位置」に連動します（約1分ごとに更新）。取得できないときは時刻表表示になります。時刻表は新柴又駅の実際の発車時刻です。平日の通過列車はまだ入っていません。保存したHTMLファイルは、ネットがなくても表示器と音がそのまま動きます。</p>
 </div>
 </main>
 <script>
@@ -1085,13 +1085,14 @@ var ZAISEN_TYPE_NAMES={"0":"スカイライナー","1":"モーニングライナ
 var ZAISEN_DEST_NAMES={"1":"京成上野","3":"日暮里","10":"青砥","11":"京成高砂","44":"空港第2ビル","45":"成田空港","47":"押上","49":"八広","90":"西馬込","91":"泉岳寺","92":"浅草橋","94":"浅草","100":"品川","101":"京急川崎","102":"神奈川新町","103":"金沢文庫","105":"浦賀","106":"横浜","110":"京急久里浜","111":"三浦海岸","112":"三崎口","120":"逗子・葉山","121":"羽田空港","130":"芝山千代田","140":"矢切","141":"新鎌ヶ谷","142":"西白井","143":"千葉ニュータウン中央","144":"印西牧の原","145":"印旛日本医大","146":"成田湯川","148":"東松戸"};
 function fetchText(url){var ctrl=("AbortController" in window)?new AbortController():null;
  var timer=ctrl?setTimeout(function(){ctrl.abort();},8000):0;
- return fetch(url,ctrl?{signal:ctrl.signal}:undefined).then(function(res){
+ var opts={mode:"cors",credentials:"omit",cache:"no-store"};
+ if(ctrl)opts.signal=ctrl.signal;
+ return fetch(url,opts).then(function(res){
   clearTimeout(timer);if(!res.ok)throw new Error("fetch "+res.status);return res.text();
  },function(err){clearTimeout(timer);throw err;});}
-function parseOperationInfo(js){
- var match=js.match(/emgc_info\s*=\s*'([^']*)'/)||js.match(/emgc_auto\s*=\s*'([^']*)'/);
- if(!match)return null;
- var text=(match[1]||"").replace(/<[^>]*>/g,"").trim();if(!text)return null;
+function parseOperationText(raw){
+ var text=String(raw||"").replace(/<br\s*\/?>/gi," ").replace(/<[^>]*>/g,"")
+  .replace(/&nbsp;/g," ").replace(/\s+/g," ").trim();if(!text)return null;
  var normal=/平常どおり|平常通り/.test(text);
  var suspended=!normal&&/運転を見合わせ|運転見合わせ|見合わせています/.test(text);
  var delayed=!normal&&/遅れ/.test(text),values=[],m;
@@ -1100,6 +1101,38 @@ function parseOperationInfo(js){
  while((m=re2.exec(text)))values.push(Number(m[1]));
  return{text:text,normal:normal,suspended:suspended,delayed:delayed,
   delayMinutes:delayed&&values.length?Math.max.apply(null,values):null};}
+function parseOperationInfo(js){
+ var match=String(js||"").match(/emgc_info\s*=\s*'([^']*)'/)
+  ||String(js||"").match(/emgc_auto\s*=\s*'([^']*)'/);
+ return match?parseOperationText(match[1]):null;}
+/* 北総公式の運行情報 emgc.js は CORS ヘッダーが無く fetch() では
+   他オリジン (GitHub Pages・保存した単体ファイル等) から読めない。
+   公式ページ自身と同じく <script src> で読み込む方法なら
+   CORS の対象外で、emgc_info グローバルとして受け取れる
+   (2026-12-27 実測: emgc.js は ACAO 無し、京成・北総の
+   列車走行位置 JSON は Origin を返す ACAO 有りで fetch 可)。 */
+function loadOperationInfoScript(){
+ return new Promise(function(resolve,reject){
+  var settled=false;
+  var script=document.createElement("script");
+  var timer=setTimeout(function(){finish(new Error("emgc timeout"));},8000);
+  function finish(err,value){
+   if(settled)return;settled=true;clearTimeout(timer);
+   if(script.parentNode)script.parentNode.removeChild(script);
+   if(err)reject(err);else resolve(value);}
+  try{delete window.emgc_info;delete window.emgc_auto;}catch(e){
+   window.emgc_info=undefined;window.emgc_auto=undefined;}
+  script.async=true;
+  script.src=HOKUSO_EMGC_URL+"?t="+Date.now();
+  script.onload=function(){
+   var info=parseOperationText(window.emgc_info)
+    ||parseOperationText(window.emgc_auto);
+   if(info)finish(null,info);else finish(new Error("emgc empty"));};
+  script.onerror=function(){finish(new Error("emgc load error"));};
+  document.head.appendChild(script);});}
+function fetchOperationInfo(){
+ return loadOperationInfoScript().catch(function(){
+  return fetchText(HOKUSO_EMGC_URL).then(parseOperationInfo);});}
 function parseTrainPosition(json){
  var data;try{data=JSON.parse(json);}catch(e){return null;}
  if(!data||!data.UP||!data.UP[0]||!data.UP[0].dt||!data.UP[0].dt[0])return null;
@@ -1143,16 +1176,25 @@ function parseTrainPosition(json){
    if(tr.bs==="2")pushNearby(tr,2,station.id);});});
  return{updatedAt:String(dt.hh).padStart(2,"0")+":"+String(dt.mm).padStart(2,"0"),
   trains:trains,nearby:nearby};}
-var liveData=null,livePending=true;
+var liveData=null,livePending=true,liveRefreshing=false;
+var lastOperation=null,lastOperationAt=0,lastPosition=null,lastPositionAt=0;
 function refreshLive(){
- var opP=fetchText(HOKUSO_EMGC_URL).then(parseOperationInfo).catch(function(){return null;});
- var posP=fetchText(ZAISEN_TRAFFIC_URL).then(parseTrainPosition).catch(function(){return null;});
+ if(liveRefreshing)return;liveRefreshing=true;
+ var opP=fetchOperationInfo().catch(function(){return null;});
+ var posP=fetchText(ZAISEN_TRAFFIC_URL+"?t="+Date.now())
+  .then(parseTrainPosition).catch(function(){return null;});
  Promise.all([opP,posP]).then(function(results){
-  livePending=false;
-  var operation=results[0],position=results[1];
+  liveRefreshing=false;livePending=false;
+  var now=Date.now();
+  if(results[0]){lastOperation=results[0];lastOperationAt=now;}
+  if(results[1]){lastPosition=results[1];lastPositionAt=now;}
+  /* 一時的な取得失敗で表示が時刻表に戻らないよう直近の成功分を
+     少しだけ保持する (走行位置5分・運転情報10分で失効)。 */
+  var operation=(lastOperation&&now-lastOperationAt<=10*60000)?lastOperation:null;
+  var position=(lastPosition&&now-lastPositionAt<=5*60000)?lastPosition:null;
   liveData=(!operation&&!position)?{ok:false,operation:null,position:null}
    :{ok:true,operation:operation,position:position};
-  update(false);});}
+  update(false);},function(){liveRefreshing=false;livePending=false;});}
 /* ---- board state (same behaviour as the original) ---- */
 var FIELD_KINDS=["type","dest","time","time","remarks"];
 var FIELD_LABELS=["種別","行先","時","分","備考"];
@@ -1184,12 +1226,14 @@ function applyOverrides(row,overrides){
  if(overrides.remarks!==null)out.remarkIndex=overrides.remarks;
  return out;}
 function liveRows(base,live,platform,depIndex,dayType){
- if(!live||!live.ok||!live.operation)return base;
+ /* 運行情報と列車走行位置は独立に使う: 片方だけ取れても連動する。 */
+ if(!live||!live.ok||(!live.operation&&!live.position))return base;
  var deps=departures(dayType,platform);
- var opRemark=remarkIndexForDelay(live.operation.delayMinutes,live.operation.delayed);
+ var opRemark=live.operation
+  ?remarkIndexForDelay(live.operation.delayMinutes,live.operation.delayed):0;
  var stopIdx=nextStoppingIndex(deps,depIndex);
  var nextStopping=departureRow(deps,stopIdx);
- if(live.operation.suspended)
+ if(live.operation&&live.operation.suspended)
   return[indicationRow("運転を見合わせています"),nextStopping];
  var trains=((live.position&&live.position.trains)||[]).filter(function(t){
   return t.direction===platform;});
@@ -1284,13 +1328,22 @@ function update(forceSpin){
   spinRows(rows,mode,lowerStart);
   prevRows=rows;prevSignature=signature;
  }
- var liveOk=!!(liveData&&liveData.ok&&liveData.operation);
- updateStrip(state.platform,liveData&&liveData.position?liveData.position.nearby:[],liveOk);
+ var posOk=!!(liveData&&liveData.ok&&liveData.position);
+ updateStrip(state.platform,posOk?liveData.position.nearby:[],posOk);
  document.getElementById("dayType").textContent=
   state.now.dayType==="holiday"?"土休日ダイヤ":"平日ダイヤ";
+ var liveText=null;
+ if(liveData&&liveData.ok){
+  if(liveData.operation&&liveData.position)
+   liveText=liveData.operation.text
+    +"（列車走行位置 "+liveData.position.updatedAt+" 更新）";
+  else if(liveData.operation)
+   liveText=liveData.operation.text+"（列車走行位置は取得できていません）";
+  else if(liveData.position)
+   liveText="列車走行位置 "+liveData.position.updatedAt
+    +" 更新（運行情報は取得できていません）";}
  document.getElementById("liveStatus").textContent=state.manual?"手動モード"
-  :liveOk?liveData.operation.text+(liveData.position
-    ?"（列車走行位置 "+liveData.position.updatedAt+" 更新）":"")
+  :liveText?liveText
   :livePending?"運行情報を読み込み中…"
   :"運行情報に連動できていません（時刻表表示）";
  syncControls();}
@@ -1475,6 +1528,9 @@ setInterval(function(){state.now=jstNow();
 setInterval(function(){update(false);},1000); /* position-strip estimate */
 refreshLive();
 setInterval(refreshLive,60000);
+document.addEventListener("visibilitychange",function(){
+ if(!document.hidden)refreshLive();});
+window.addEventListener("online",refreshLive);
 update(false);
 syncFullscreen();
 

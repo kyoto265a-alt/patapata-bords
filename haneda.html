@@ -564,7 +564,7 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),48cq
   <button type="button" class="wide" id="saveBtn">単体ファイルとして保存<small>1つのHTMLで保存</small></button>
   <p class="note">表示器をダブルタップすると操作パネルが消えます。もう一度ダブルタップすると戻ります。</p>
   <div id="selectors"></div>
-  <p class="foot">京急 羽田空港第1・第2ターミナル駅 1・2番線の発車案内です。時刻表は2026年11月21日改正の実際の発車時刻（番線つき）で、このファイルの中に入っています。運行情報は京急公式「鉄道運行情報」への連動を試み、読めないときは時刻表表示のままになります。</p>
+  <p class="foot">京急 羽田空港第1・第2ターミナル駅 1・2番線の発車案内です。時刻表は2026年11月21日改正の実際の発車時刻（番線つき）で、このファイルの中に入っています。運行情報は京急公式「鉄道運行情報」に連動し、遅れ・運転見合わせのときは備考や上段に反映します。読めないときは時刻表表示のままになります。</p>
   </div>
 </main>
 <script>
@@ -572,8 +572,9 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),48cq
 /* 羽田空港パタパタ単体版 — 京急 羽田空港第1・第2ターミナル駅 1・2番線。
    時刻表（2026年11月21日改正、番線つき）と本物のパタパタ音サンプル
    （うーちゃん提供の録音から切り出した clack0-7）をこの1ファイルに
-   埋め込み、ネットなしでも開ける。運行情報は京急公式ページへの
-   直接取得を試み、失敗したら時刻表表示にフォールバックする。 */
+   埋め込み、ネットなしでも開ける。運行情報は京急公式CDN
+   （unkou-img、ブラウザからの読み取り許可あり）から取得して
+   連動し、失敗したら時刻表表示にフォールバックする。 */
 var PLANE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.5 15.5v-2l-8.5-5V3.2a1.2 1.2 0 0 0-2.4 0v5.3l-8.5 5v2l8.5-2.6v5l-2.3 1.6v1.5l3.5-1 3.5 1v-1.5L13 17.9v-5l8.5 2.6z"/></svg>';
 document.getElementById("planeBox").innerHTML = PLANE_SVG;
 
@@ -1351,14 +1352,19 @@ function refreshControls(){
   refreshStatus();
 }
 
-/* ---------- live operation info (direct fetch, timetable fallback) ---------- */
-function parseOperationInfo(html){
-  var headline=html.match(/id="railway-map-text-info"[^>]*>([\s\S]*?)<\/span>/);
-  if(!headline) return null;
-  var text=headline[1].replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim();
+/* ---------- live operation info (official CDN, timetable fallback) ----------
+   京急公式「鉄道運行情報」本体 (unkou.keikyu.co.jp) はブラウザからの
+   直接読み取りを許可していない（CORSなし）ので、GitHub Pages 等の
+   別オリジンでは読めない。代わりに公式ページ自身が使うCDN
+   unkou-img.keikyu.co.jp の railway-map-text.shtml は
+   Access-Control-Allow-Origin: * で公開されており、運行情報の
+   見出し文そのものが入っている（2026-12-27 実測：平常文と
+   Last-Modified が公式ページの更新時刻と一致）。まずCDNを読み、
+   だめなら公式ページ本体（同一オリジン等で読める場合用）を試し、
+   どちらも読めなければ時刻表表示のままにする。 */
+function classifyOperation(text,updatedAt){
+  text=String(text||"").replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim();
   if(!text) return null;
-  var updated=html.match(/id="railway-map-text-updated"[^>]*>([\s\S]*?)<\/span>/);
-  var updatedAt=updated?(updated[1].replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim()||null):null;
   var normal=/平常通り|平常どおり/.test(text);
   var suspended=!normal&&/運転を見合わせ|運転見合わせ|見合わせています/.test(text);
   var delayed=!normal&&!suspended&&/遅れ/.test(text);
@@ -1366,23 +1372,69 @@ function parseOperationInfo(html){
   var re1=/(\d+)\s*分(?:程度|以上|ほど)?の?遅れ/g, re2=/遅れ[^\d]{0,6}(\d+)\s*分/g, m;
   while((m=re1.exec(text))) values.push(Number(m[1]));
   while((m=re2.exec(text))) values.push(Number(m[1]));
-  return {text:text,updatedAt:updatedAt,normal:normal,suspended:suspended,
+  return {text:text,updatedAt:updatedAt||null,normal:normal,suspended:suspended,
           delayed:delayed,
           delayMinutes:(delayed&&values.length)?Math.max.apply(null,values):null};
 }
+function parseOperationInfo(html){
+  var headline=html.match(/id="railway-map-text-info"[^>]*>([\s\S]*?)<\/span>/);
+  if(!headline) return null;
+  var updated=html.match(/id="railway-map-text-updated"[^>]*>([\s\S]*?)<\/span>/);
+  var updatedAt=updated?(updated[1].replace(/<[^>]*>/g,"").replace(/\s+/g," ").trim()||null):null;
+  return classifyOperation(headline[1],updatedAt);
+}
+function formatUpdatedAt(lastModified){
+  if(!lastModified) return null;
+  var date=new Date(lastModified);
+  if(isNaN(date.getTime())) return null;
+  try{
+    return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Tokyo",
+      year:"numeric",month:"2-digit",day:"2-digit",
+      hour:"2-digit",minute:"2-digit",hourCycle:"h23"})
+      .format(date).replace(/-/g,"/");
+  }catch(e){ return null; }
+}
+function fetchTextWithTimeout(url){
+  var ctrl=("AbortController" in window)?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){ctrl.abort();},6000):null;
+  var opts={cache:"no-store"};
+  if(ctrl) opts.signal=ctrl.signal;
+  return fetch(url,opts)
+    .then(function(res){
+      if(!res.ok) throw new Error("fetch "+res.status);
+      var lastModified=res.headers&&res.headers.get
+        ?res.headers.get("Last-Modified"):null;
+      return res.text().then(function(body){
+        return {body:body,lastModified:lastModified};
+      });
+    })
+    .then(function(result){
+      if(timer) clearTimeout(timer);
+      return result;
+    },function(err){
+      if(timer) clearTimeout(timer);
+      throw err;
+    });
+}
 function fetchLive(){
   if(!window.fetch){ live={ok:false,operation:null}; livePending=false; showRows(); return; }
-  var ctrl=("AbortController" in window)?new AbortController():null;
-  var timer=ctrl?setTimeout(function(){ctrl.abort();},8000):null;
-  fetch("https://unkou.keikyu.co.jp/",ctrl?{signal:ctrl.signal}:undefined)
-    .then(function(res){ if(!res.ok) throw new Error("fetch "+res.status); return res.text(); })
-    .then(function(html){
-      var op=parseOperationInfo(html);
-      live=op?{ok:true,operation:op}:{ok:false,operation:null};
+  fetchTextWithTimeout("https://unkou-img.keikyu.co.jp/railway-map-text.shtml")
+    .then(function(result){
+      var op=classifyOperation(result.body,formatUpdatedAt(result.lastModified));
+      if(!op) throw new Error("empty operation text");
+      return op;
     })
+    .catch(function(){
+      return fetchTextWithTimeout("https://unkou.keikyu.co.jp/")
+        .then(function(result){
+          var op=parseOperationInfo(result.body);
+          if(!op) throw new Error("no operation headline");
+          return op;
+        });
+    })
+    .then(function(op){ live={ok:true,operation:op}; })
     .catch(function(){ live={ok:false,operation:null}; })
     .then(function(){
-      if(timer) clearTimeout(timer);
       livePending=false;
       showRows(); refreshControls();
     });
