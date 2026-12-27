@@ -195,7 +195,10 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),48cq
 .flap {
   position: relative;
   height: 100%;
-  border-radius: 0.9cqw;
+  /* コマの一つ一つは角を丸くせず、四角いまま
+     （コマの一つ一つなんだけど、角を丸くしないで、
+     角は四角くそのままにしてくれないかな）。 */
+  border-radius: 0;
   overflow: hidden;
   background: #0c0c0e;
   perspective: 170cqw;
@@ -306,6 +309,17 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),48cq
   padding: 0 1.2cqw;
 }
 
+/* Long destination indication （運転を見合わせています）: the
+   Japanese and its English sit together as one block centred in
+   the flap, with no upward shift, so neither line is clipped at
+   the top or bottom edge （見切れちゃってるから、英語も含めて
+   中央揃えにしてくれないかな）. */
+.flap-text-centered {
+  transform: none;
+  text-align: center;
+  padding: 0 1cqw;
+}
+
 .flap-main {
   display: flex;
   align-items: center;
@@ -335,6 +349,8 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),48cq
 
 .flap-sub {
   margin-top: 0.3cqw;
+  /* English is centred under the Japanese, always. */
+  text-align: center;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: 0.02em;
@@ -865,9 +881,18 @@ function faceHTML(value,kind){
     main=fit(value.text,value.plane?8.6:11.0,4.0,0.78);
     subSize=(value.sub&&value.sub.length>12)?"1.25cqw":"1.6cqw";
   }else if(kind==="dest"){
-    main=Array.from(value.text).length>8?fit(value.text,21.9,4.4,0.52):fit(value.text,25.8,4.4,0.62);
-    var subChars=value.sub?value.sub.length:0;
-    subSize=Math.min(1.95,68/Math.max(10,subChars))+"cqw";
+    if(Array.from(value.text).length>8){
+      /* 運転を見合わせています: keep the same fitted width, but
+         cap the glyph height lower (less sideways squash) and
+         centre Japanese + English together in the flap below,
+         so the top of the Japanese is no longer clipped. */
+      main=fit(value.text,21.9,3.3,0.52);
+      subSize="1.7cqw";
+    }else{
+      main=fit(value.text,25.8,4.4,0.62);
+      var subChars=value.sub?value.sub.length:0;
+      subSize=Math.min(1.95,68/Math.max(10,subChars))+"cqw";
+    }
   }else if(kind==="remarks"){
     main=fit(value.text,27.6,3.6,0.52);
     subSize=(value.sub&&value.sub.length>11)?"1.1cqw":"1.3cqw";
@@ -883,10 +908,13 @@ function faceHTML(value,kind){
   }else{
     main={fontSize:"4.9cqw",transform:"translateX(-50%) scaleX(0.98)"};
   }
-  if(kind==="dest") main={fontSize:main.fontSize,transform:main.transform+" translateY(-0.45cqw)"};
+  /* Ordinary destinations sit slightly up; the long indication
+     stays centred with its English (no upward shift). */
+  var centered=kind==="dest"&&Array.from(value.text).length>8;
+  if(kind==="dest"&&!centered) main={fontSize:main.fontSize,transform:main.transform+" translateY(-0.45cqw)"};
   var shown=kind==="hour"?value.text+":":value.text;
   return '<div class="flap-face" style="background:'+bg+'">'
-    +'<div class="'+(kind==="remarks"?"flap-text flap-text-remarks":"flap-text")+'">'
+    +'<div class="'+(kind==="remarks"?"flap-text flap-text-remarks":centered?"flap-text flap-text-centered":"flap-text")+'">'
     +'<div class="flap-main" style="font-size:'+main.fontSize+';transform:'+main.transform+'">'
     +(value.plane?PLANE_SVG.replace("<svg",'<svg class="flap-plane"'):"")
     +"<span>"+esc(shown)+"</span></div>"
