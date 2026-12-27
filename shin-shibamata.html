@@ -1070,23 +1070,33 @@ function updateStrip(platform,nearby,liveOk){
    &&t.typeName==="普通"&&placeIndex(t.place,platform)>=0;})
   .sort(function(a,b){return placeRank(a.place,platform)-placeRank(b.place,platform);});
  var arrows=[],estimated=false;
- if(liveOk&&mine.length>0){
+ if(liveOk){
+  /* 走行位置が取れているときはそれをそのまま信じる。帯の範囲
+     (2番線なら四ツ木〜当駅) に普通がいなければ矢印なし。
+     以前はここで時刻表推定に落ち、発車11分前でも京成高砂に
+     いるように表示していた (2026-12-27 19:46発で指摘)。 */
   mine.slice(0,3).forEach(function(t){var index=placeIndex(t.place,platform);
    if(arrows.some(function(a){return a.index===index;}))return;
    arrows.push({index:index,name:STRIP_STATIONS[platform][index],main:arrows.length===0});});
  }else{
+  /* 走行位置が取れないときだけ、発車までの時間から推定する。
+     帯の外 (おおむね10分以上前) なら矢印を出さない。 */
   estimated=true;
   var now=jstNow(),deps=departures(now.dayType,platform);
   var idx=nextStoppingIndex(deps,nextIndex(deps,now.minutes));
   var until=entryAt(deps,idx).minutes-jstMinutesFloat();
   if(until<-60)until+=1440;
-  var index=until<=1.5?0:1;
-  arrows.push({index:index,name:STRIP_STATIONS[platform][index],main:true});
+  var limits=platform===2?[1.5,3.5,6,7.5,9.5]:[1.5,4,6.5,8.5,11];
+  var index=-1;
+  for(var i=0;i<limits.length;i++){if(until<=limits[i]){index=i;break;}}
+  if(index>=0)arrows.push({index:index,name:STRIP_STATIONS[platform][index],main:true});
  }
  var target={platform:platform,arrows:arrows};
  stripChip.hidden=!estimated;
  stripEl.setAttribute("aria-label","列車走行位置。"+platform+"番線の普通列車は"
-  +(estimated?"時刻表からの推定で":"")+arrows.map(function(a){return a.name;}).join("、")+"付近です");
+  +(arrows.length?(estimated?"時刻表からの推定で":"")
+    +arrows.map(function(a){return a.name;}).join("、")+"付近です"
+   :"表示範囲内にいません"));
  if(stripCurrent&&faceKey(stripCurrent)===faceKey(target))return;
  var from=stripCurrent||{platform:platform,arrows:[]};
  stripCurrent=target;
@@ -1181,13 +1191,17 @@ function parseTrainPosition(json){
    else if(tr.bs==="2")trains.push(toTrain(tr,2,"atStation"));});});
  var nearby=[];
  var DOWN_DESTS=["矢切","東松戸","新鎌ヶ谷","千葉ニュータウン中央","印西牧の原","印旛日本医大","成田湯川","空港第2ビル","成田空港"];
+ var UP_DESTS=["京成高砂","青砥","日暮里","京成上野","押上","浅草","浅草橋","泉岳寺","品川","羽田空港","西馬込","金沢文庫","三浦海岸","三崎口","逗子・葉山","京急久里浜","浦賀","横浜","京急川崎","神奈川新町","八広"];
  var UP_SECTIONS=["U211","U140","U212","U213","U148"];
  var DOWN_SECTIONS=["D211","D011","S010","D010","D051","D050"];
  var UP_STATIONS=["E140","E212","E213","E148"];
  var DOWN_STATIONS=["E011","E010","E051","E050"];
  function pushNearby(tr,direction,place){if(tr.sy!=="6")return;
   var destName=ZAISEN_DEST_NAMES[tr.ik]||null;
+  /* 行先で方向を裏取りする: 矢切は1番線が下りで、番線だけ見ると
+     下り列車を1番線 (上り) の帯に出してしまう。 */
   if(direction===2&&(!destName||DOWN_DESTS.indexOf(destName)<0))return;
+  if(direction===1&&(!destName||UP_DESTS.indexOf(destName)<0))return;
   nearby.push({direction:direction,place:place,typeName:"普通",destName:destName,
    delayMinutes:isFinite(Number(tr.dl))?Number(tr.dl):0,trainNo:tr.no});}
  (data.EK||[]).forEach(function(section){
@@ -1197,9 +1211,13 @@ function parseTrainPosition(json){
   if(station.id==="E211")station.tr.forEach(function(tr){
    if(tr.bs==="1")pushNearby(tr,1,"E211");else if(tr.bs==="2")pushNearby(tr,2,"E211");});
   else if(UP_STATIONS.indexOf(station.id)>=0)station.tr.forEach(function(tr){
-   if(tr.bs==="1")pushNearby(tr,1,station.id);});
+   /* 矢切 (E140) は2番線が上り、他は1番線が上り。 */
+   if(tr.bs===(station.id==="E140"?"2":"1"))pushNearby(tr,1,station.id);});
   else if(DOWN_STATIONS.indexOf(station.id)>=0)station.tr.forEach(function(tr){
-   if(tr.bs==="2")pushNearby(tr,2,station.id);});});
+   /* 青砥・京成高砂の下りは3・4番線 (2番線は上り)。行先が
+      北総方面の普通だけを拾うので3・4どちらでも安全。 */
+   var downBs=(station.id==="E010"||station.id==="E011")?["3","4"]:["2"];
+   if(downBs.indexOf(tr.bs)>=0)pushNearby(tr,2,station.id);});});
  return{updatedAt:String(dt.hh).padStart(2,"0")+":"+String(dt.mm).padStart(2,"0"),
   trains:trains,nearby:nearby};}
 var liveData=null,livePending=true,liveRefreshing=false;
