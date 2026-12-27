@@ -794,7 +794,23 @@ var DEST_POOL=(function(){var pool=[],perRun=Math.floor(DESTINATIONS.length/INDI
  INDICATIONS.forEach(function(ind){pool.push(ind);var run=perRun+(rest>0?1:0);if(rest>0)rest--;pool.push.apply(pool,DESTINATIONS.slice(at,at+run));at+=run;});return pool;})();
 function destIndex(text){var i=DEST_POOL.findIndex(function(d){return d.text===text;});return i>=0?i:0;}
 function destIndexByName(name){if(!name)return null;var i=DEST_POOL.findIndex(function(d){return d.text.replace(/　/g,"")===name;});return i>=0?i:null;}
-var TYPE_POOL=TRAIN_TYPES.map(function(t){return t.value;}).concat([BLANK]);
+/* 走行位置でしか出てこない通過列車の種別コマ。手動モードの
+   種別ボタンには出さず、TYPE_POOL の後ろにだけ足す。在線の帯に
+   スカイライナー等が出たら、上段にも種別・行先を同時に出すため
+   「通　過」だけの表示にしない (うーちゃん, 2026-12-27)。 */
+var LIVE_TYPES=[
+ {text:"スカイライナー",sub:"Skyliner",bg:"#12294f"},
+ {text:"アクセス特急",sub:"Access Exp.",bg:"#e67e22"},
+ {text:"快速特急",sub:"Rapid Ltd. Exp.",bg:"#009944"},
+ {text:"快速",sub:"Rapid",bg:"#e85d8a"},
+ {text:"モーニングライナー",sub:"Morning Liner",bg:"#7a4a21"},
+ {text:"イブニングライナー",sub:"Evening Liner",bg:"#4a3a6b"},
+ {text:"シティライナー",sub:"City Liner",bg:"#555555"}];
+var TYPE_POOL=TRAIN_TYPES.map(function(t){return t.value;})
+ .concat(LIVE_TYPES).concat([BLANK]);
+var LIVE_TYPE_INDEX={"普通":0,"急行":1,"快特":3,"通勤特急":4,"特急":6,
+ "スカイライナー":7,"アクセス特急":8,"快速特急":9,"快速":10,
+ "モーニングライナー":11,"イブニングライナー":12,"シティライナー":13};
 /* Colon printed on the right side inside the hour flap itself. */
 var HOUR_POOL=Array.from({length:24},function(_,h){return{text:String(h),colon:true};}).concat([BLANK]);
 var MINUTE_POOL=Array.from({length:60},function(_,m){return{text:String(m).padStart(2,"0")};}).concat([BLANK]);
@@ -1373,28 +1389,55 @@ function nearestLiveLocal(live,platform){
   ||trains.find(function(t){return t.where==="approaching";})||null;}
 /* 走行位置の普通列車が、時刻表のどの発車時刻の列車か当てる。
    予定発車時刻 ≒ 現在時刻＋当駅までの残り時間−遅れ。行先が
-   合うものを優先する。 */
+   合うものを優先する。
+   在線の帯 (四ツ木〜当駅など) に出ている普通は、時刻が過ぎて
+   いても「次に新柴又へ来る列車」そのものなので、遅れが走行
+   位置に出ていなくても当てを外して次の列車に切り替えない
+   (うーちゃん, 2026-12-27)。当てられなければ呼び出し側が
+   行先だけでも出して到着まで残す。 */
+function liveRankOf(t,platform){
+ if(t.where==="atStation")return 0;
+ if(t.where==="approaching")return 1;
+ return placeRank(t.place,platform);}
 function matchLiveLocal(deps,platform,train,nowFloat){
  var remaining=remainingMinutes(train,platform);
  var est=nowFloat+remaining-(train.delayMinutes||0);
  var destIdx=destIndexByName(train.destName);
- var best=null,bestDest=null;
+ /* 一度当てた列車は、新柴又に来るまで同じ列車として固定する。
+    遅れが大きくなっても、後続列車の時刻に当て直して表示を
+    次の列車に切り替えない (うーちゃん, 2026-12-27)。 */
+ var remembered=heldState[platform];
+ if(remembered&&remembered.minutes!==undefined
+  &&remembered.lastSeenAt&&Date.now()-remembered.lastSeenAt<10*60000){
+  var sameTrain=remembered.trainNo&&train.trainNo
+   ?remembered.trainNo===train.trainNo
+   :liveRankOf(train,platform)<=((remembered.lastRank===undefined)
+     ?99:remembered.lastRank+2);
+  if(sameTrain){
+   for(var k=0;k<deps.length;k++){
+    if(deps[k].kind==="departure"
+     &&deps[k].minutes===remembered.minutes)
+     return{index:k,dep:deps[k],
+      eff:effDepMinutes(deps[k],nowFloat),diff:0,score:0};}}}
+ var best=null;
  deps.forEach(function(dep,i){if(dep.kind!=="departure")return;
+  if(isReleased(platform,dep.minutes))return;
   var eff=effDepMinutes(dep,nowFloat);
-  var cand={index:i,dep:dep,eff:eff,diff:Math.abs(eff-est)};
-  if(!best||cand.diff<best.diff)best=cand;
-  if(destIdx!==null&&dep.destIndex===destIdx
-   &&(!bestDest||cand.diff<bestDest.diff))bestDest=cand;});
- var chosen=(bestDest&&bestDest.diff<=12)?bestDest:best;
- if(!chosen)return null;
- if(chosen.diff>(chosen===bestDest?12:8)){
-  /* 当駅付近まで来ている列車は、多少ずれても直近の発車時刻の
-     列車として残す。次の列車に切り替えてしまうよりよい。 */
-  var fb=bestDest||best;
-  if(remaining<=1&&fb&&fb.diff<=30&&fb.eff<=nowFloat+2)return fb;
-  return null;}
- if(chosen.eff>nowFloat+16)return null;
- return chosen;}
+  if(eff<nowFloat-90||eff>nowFloat+30)return;
+  var diff=Math.abs(eff-est),score=diff;
+  if(destIdx!==null&&dep.destIndex===destIdx)score-=3;
+  /* 列車は大きく早着しない。発車時刻が到着見込みよりだいぶ先
+     の候補は後続列車なので強く不利にし、時刻を過ぎた遅れた
+     列車の方を残す。 */
+  if(eff>est+5)score=5+(eff-est-5)*8-(destIdx!==null
+   &&dep.destIndex===destIdx?3:0);
+  var cand={index:i,dep:dep,eff:eff,diff:diff,score:score};
+  if(!best||cand.score<best.score)best=cand;});
+ if(!best)return null;
+ /* 時刻を過ぎた列車 (遅れ) は、ずれが大きくても残す。未来の
+    列車は到着見込みと大きくずれる場合だけ当てない。 */
+ if(best.eff>nowFloat&&best.diff>25)return null;
+ return best;}
 function releaseHeld(platform,minutes){
  heldState[platform]={releasedMinutes:minutes,releasedAt:Date.now()};}
 function isReleased(platform,minutes){
@@ -1427,10 +1470,19 @@ function rememberedOrDelayHold(deps,platform,live,nowFloat,opDelay,dayType){
     var stillListed=false;
     if(h.trainNo){
      stillListed=((live.position.nearby||[])
-       .concat(live.position.trains||[])).some(function(t){
+       .concat(live.position.trains||[])
+       .concat(live.position.skyliner||[])).some(function(t){
        return t.direction===platform&&t.trainNo===h.trainNo;});}
     if(stillListed)return held;
-    if(h.seenClose||nowFloat>=eff+hDelay+1){
+    /* 当駅付近まで見えていて消えたら、着いて発車したものとして
+       次へ切り替える。それ以外は、取得の欠けで一瞬消えただけ
+       かもしれないので、すぐには次の列車に切り替えない。
+       その列車が新柴又に来るまでは表示を残す
+       (うーちゃん, 2026-12-27)。 */
+    if(h.seenClose){
+     releaseHeld(platform,h.minutes);return null;}
+    if(h.lastSeenAt&&Date.now()-h.lastSeenAt<3*60000)return held;
+    if(nowFloat>=eff+hDelay+3){
      releaseHeld(platform,h.minutes);return null;}
     return held;}
    if(nowFloat<eff+hDelay+1)return held;
@@ -1446,13 +1498,13 @@ function rememberedOrDelayHold(deps,platform,live,nowFloat,opDelay,dayType){
  return best;}
 function liveRows(base,live,platform,depIndex,dayType){
  currentHeldInfo=null;
- /* 運行情報と列車走行位置は独立に使う: 片方だけ取れても連動する。
-    どちらも取れていなくても、直前まで見えていた遅れた列車や
-    直近の遅れが分かっていれば、その分だけ残す。 */
- var hasLive=!!(live&&live.ok&&(live.operation||live.position));
- var remembered=heldState[platform];
- if(!hasLive&&!(remembered&&remembered.minutes!==undefined)
-  &&!(lastPosition&&Date.now()-lastPositionAt<=20*60000))return base;
+ /* 在線表示 (赤い矢印の帯) が出たら、同時に行先なども出す。
+    「通　過」のままにしない。時刻が過ぎても、その列車が
+    新柴又に来るまでは表示し、次の列車に切り替えない
+    (うーちゃん, 2026-12-27)。
+    運行情報と列車走行位置は独立に使う: 片方だけ取れても
+    連動する。どちらも取れていなくても、直前まで見えていた
+    遅れた列車や直近の遅れが分かっていれば、その分だけ残す。 */
  var deps=departures(dayType,platform);
  var nowFloat=jstMinutesFloat();
  var opRemark=(live&&live.operation)
@@ -1460,6 +1512,33 @@ function liveRows(base,live,platform,depIndex,dayType){
  var opDelay=(live&&live.operation&&live.operation.delayMinutes)||0;
  var stopIdx=nextStoppingIndex(deps,depIndex);
  var nextStopping=departureRow(deps,stopIdx);
+ function followingStopping(fromIndex){
+  return departureRow(deps,nextStoppingIndex(deps,fromIndex+1));}
+ /* 走行位置が取れず推定の矢印が出る場合も、矢印と同時に
+    その列車の行先・時刻を上段に出す (通過のままにしない)。
+    推定の条件は帯 (updateStrip) と同じにする。 */
+ function promoteForEstimatedStrip(rows){
+  if(!isPassingRow(rows[0]))return rows;
+  if(live&&live.ok&&live.position)return rows;
+  if(livePending)return rows;
+  var delayHint=opDelay;
+  if(lastPosition&&Date.now()-lastPositionAt<=20*60000){
+   var near=(lastPosition.nearby||[]).filter(function(t){
+     return t.direction===platform&&t.typeName==="普通";})
+    .sort(function(a,b){return placeRank(a.place,platform)
+     -placeRank(b.place,platform);});
+   if(near.length)delayHint=Math.max(delayHint,near[0].delayMinutes||0);}
+  var until=effDepMinutes(entryAt(deps,stopIdx),nowFloat)-nowFloat
+   +Math.max(0,Math.min(60,delayHint||0));
+  if(until<-60)until+=1440;
+  if(until>(platform===2?9.5:11))return rows;
+  return[Object.assign({},nextStopping,{remarkIndex:opRemark}),
+   followingStopping(stopIdx)];}
+ var hasLive=!!(live&&live.ok&&(live.operation||live.position));
+ var remembered=heldState[platform];
+ if(!hasLive&&!(remembered&&remembered.minutes!==undefined)
+  &&!(lastPosition&&Date.now()-lastPositionAt<=20*60000))
+  return promoteForEstimatedStrip(base);
  function heldRow(h){
   var train=h.train||null;
   var di=h.dep.destIndex;
@@ -1472,8 +1551,29 @@ function liveRows(base,live,platform,depIndex,dayType){
       遅れ表示で上書きしない。 */
    remarkIndex:(delay>0&&delay<=5)?0
     :(remarkIndexForDelay(delay,false)||opRemark)};}
+ /* 帯に出ている通過列車 (スカイライナー／接近・在駅の優等) も
+    種別・行先・時刻を出す。時刻は通過予定時刻が当てられれば
+    それ、なければ空白 (行先は必ず出す)。 */
+ function passingRowFromLive(t){
+  var di=destIndexByName(t.destName);
+  var est=nowFloat+remainingMinutes(t,platform)-(t.delayMinutes||0);
+  var best=null;
+  deps.forEach(function(dep){if(dep.kind!=="passing")return;
+   var eff=effDepMinutes(dep,nowFloat),diff=Math.abs(eff-est);
+   if(diff<=12&&(!best||diff<best.diff))
+    best={minutes:dep.minutes,diff:diff};});
+  var delay=t.delayMinutes||0;
+  return{typeIndex:(t.typeName in LIVE_TYPE_INDEX)
+    ?LIVE_TYPE_INDEX[t.typeName]:-1,
+   destIndex:di===null?nextStopping.destIndex:di,
+   minutes:best?best.minutes:-1,
+   remarkIndex:(delay>0&&delay<=5)?0
+    :(remarkIndexForDelay(delay,false)||opRemark)};}
+ function liveRank(t){return liveRankOf(t,platform);}
  /* 残す列車を決める。走行位置の普通列車を時刻表に当て、
-    当てられなければ記憶・遅れで残す。 */
+    当てられなければ記憶・遅れで残す。帯に普通が出ているのに
+    時刻が当てられなくても、行先を出して到着まで残し、
+    次の列車には切り替えない。 */
  var localTrain=nearestLiveLocal(live,platform);
  var held=null;
  if(localTrain){
@@ -1487,74 +1587,54 @@ function liveRows(base,live,platform,depIndex,dayType){
     seenClose:placeIndex(localTrain.place,platform)===0
      ||localTrain.where==="atStation"
      ||localTrain.where==="approaching",
-    lastSeenAt:Date.now()};}}
+    lastRank:liveRankOf(localTrain,platform),
+    lastSeenAt:Date.now()};}
+  else{
+   var liveDi2=destIndexByName(localTrain.destName);
+   held={index:stopIdx-1,
+    dep:{minutes:-1,kind:"departure",
+     destIndex:liveDi2===null?nextStopping.destIndex:liveDi2},
+    eff:nowFloat,train:localTrain,
+    delay:localTrain.delayMinutes||0,source:"live-unmatched"};}}
  if(!held)
   held=rememberedOrDelayHold(deps,platform,live,nowFloat,opDelay,dayType);
- if(held)
+ if(held&&held.eff!==undefined)
   currentHeldInfo={platform:platform,eff:held.eff,delay:held.delay||0};
  if(live&&live.operation&&live.operation.suspended)
   return[indicationRow("運転を見合わせています"),
    held?heldRow(held):nextStopping];
  var trains=((live&&live.position&&live.position.trains)||[])
   .filter(function(t){return t.direction===platform;});
- var atStation=trains.find(function(t){return t.where==="atStation";});
- var approaching=trains.find(function(t){return t.where==="approaching";});
- var primary=atStation||approaching||trains[0]||null;
- function isPassing(t){return t.typeName!=="普通";}
- function stoppingRowFromLive(t){var di=destIndexByName(t.destName);
-  return{typeIndex:0,destIndex:di===null?nextStopping.destIndex:di,
-   minutes:nextStopping.minutes,
-   remarkIndex:(t.delayMinutes>0&&t.delayMinutes<=5)?0
-    :(remarkIndexForDelay(t.delayMinutes,false)||opRemark)};}
- if(primary&&isPassing(primary)){
-  var lower=held?heldRow(held)
-   :(approaching&&!isPassing(approaching))
-    ?stoppingRowFromLive(approaching)
-    :Object.assign({},nextStopping,{remarkIndex:opRemark});
-  return[indicationRow("通　過"),lower];}
+ /* 帯・接近・在駅に出ている通過列車のうち一番近いもの。 */
+ var passingLive=null;
+ trains.concat((live&&live.position&&live.position.skyliner)||[])
+  .forEach(function(t){
+   if(t.direction!==platform||t.typeName==="普通")return;
+   if(!passingLive||liveRank(t)<liveRank(passingLive))passingLive=t;});
+ var heldRank=held&&held.train?liveRank(held.train):99;
+ /* 通過列車の方が当駅に近いなら上段はその列車 (種別・行先・
+    時刻)、下段は後続の普通。時刻が過ぎても新柴又を通過する
+    までは上段に残り、消えたら普通が上段に上がる。 */
+ if(passingLive&&liveRank(passingLive)<heldRank){
+  return[passingRowFromLive(passingLive),
+   held?heldRow(held)
+    :Object.assign({},nextStopping,{remarkIndex:opRemark})];}
  if(held){
-  var upper=heldRow(held);
-  /* まだ発車時刻前で、その前に通過列車が来る予定なら、
-     上段は通　過のまま、下段にその列車を出す。 */
-  if(held.eff>nowFloat&&isPassingRow(base[0])){
-   var passingDep=entryAt(deps,depIndex);
-   var passingEff=effDepMinutes(passingDep,nowFloat);
-   if(passingDep.kind==="passing"&&passingEff<=held.eff
-    &&passingEff>=nowFloat-1)
-    return[base[0],upper];}
-  /* 当てた列車が時刻表の次の停車列車より後で、その次の列車が
-     まだ未来なら、飛ばさずに時刻表表示のままにする。 */
-  var skipHeld=held.eff>nowFloat&&held.index!==stopIdx
-   &&effDepMinutes(entryAt(deps,stopIdx),nowFloat)>nowFloat;
-  if(!skipHeld){
-   /* 下段は、残した列車の次に来るもの。次が通過列車でまだ
-      来ていない (スカイライナーが青砥〜当駅にいる場合も含む)
-      なら通　過、過ぎていれば次の停車列車。 */
-   var nextDep=entryAt(deps,held.index+1);
-   var skylinerComing=!!(live&&live.position
-    &&live.position.skyliner&&live.position.skyliner.length);
-   var lower2=(atStation&&approaching&&isPassing(approaching))
-     ||(nextDep.kind==="passing"
-       &&(effDepMinutes(nextDep,nowFloat)>=nowFloat-1
-         ||skylinerComing
-         ||(approaching&&isPassing(approaching))))
-    ?indicationRow("通　過")
-    :departureRow(deps,nextStoppingIndex(deps,held.index+1));
-   return[upper,lower2];}}
- if(trains.length===0||held){
-  if(opRemark===0)return base;
-  var rows=base.map(function(r){return Object.assign({},r);});
-  var target=rows.find(function(r){return r.minutes>=0;});
-  if(target)target.remarkIndex=opRemark;
-  return rows;}
- var upper2=stoppingRowFromLive(primary);
- var nextDep2=entryAt(deps,stopIdx+1);
- var lower3=(atStation&&approaching&&isPassing(approaching))
-   ||(nextDep2.kind==="passing"
-     &&effDepMinutes(nextDep2,nowFloat)>=nowFloat-1)
-  ?indicationRow("通　過")
-  :departureRow(deps,nextStoppingIndex(deps,stopIdx+1));
- return[upper2,lower3];}
+  /* 在線の普通が上段。その前に通過列車が来る予定でも、
+     上段を「通　過」のままにはしない。通過列車が帯に出て
+     いれば下段にその種別・行先を出し、そうでなければ下段は
+     次の停車列車 (通過だけの表示にしない)。 */
+  return[heldRow(held),
+   passingLive?passingRowFromLive(passingLive)
+    :followingStopping(held.index)];}
+ if(passingLive){
+  return[passingRowFromLive(passingLive),
+   Object.assign({},nextStopping,{remarkIndex:opRemark})];}
+ if(opRemark===0)return promoteForEstimatedStrip(base);
+ var rows=base.map(function(r){return Object.assign({},r);});
+ var target=rows.find(function(r){return r.minutes>=0;});
+ if(target)target.remarkIndex=opRemark;
+ return promoteForEstimatedStrip(rows);}
 var state={platform:2,manual:false,overrides:Object.assign({},NO_OVERRIDES),
  launchRows:null,specialShown:false,specialCount:0,now:jstNow(),depIndex:0};
 state.depIndex=nextIndex(departures(state.now.dayType,2),state.now.minutes);
@@ -1592,8 +1672,9 @@ function computeRows(){
  return liveRows(base,liveData,state.platform,state.depIndex,dayType);}
 function rowText(row){
  var dest=DEST_POOL[rowPoolIndices(row)[1]].text;
- if(row.minutes<0)return dest;
- var type=(TRAIN_TYPES[row.typeIndex]||{}).label||"普通";
+ if(row.minutes<0&&row.typeIndex<0)return dest;
+ var type=(TYPE_POOL[row.typeIndex]||{}).text||"普通";
+ if(row.minutes<0)return type+" "+dest;
  var time=(Math.floor(row.minutes/60)%24)+":"+String(row.minutes%60).padStart(2,"0");
  return type+" "+dest+" "+time+(row.remarkIndex>0?" "+REMARKS[row.remarkIndex].label:"");}
 function spinRows(rows,mode,lowerStart){
