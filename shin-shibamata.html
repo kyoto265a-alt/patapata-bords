@@ -1104,7 +1104,8 @@ var stripCurrent=null,stripRaf=0;
 function renderStripFace(topFace,bottomFace){
  stripTop.innerHTML=plateFaceHTML(topFace);
  stripBottom.innerHTML=plateFaceHTML(bottomFace);}
-function updateStrip(platform,nearby,liveOk,delayHint,pending,heldInfo){
+function updateStrip(platform,nearby,liveOk,delayHint,pending,heldInfo,
+ passingHold,flipImmediate){
  var mine=(nearby||[]).filter(function(t){return t.direction===platform
    &&(t.typeName==="普通"||t.typeName==="スカイライナー"
      ||t.typeName==="アクセス特急")
@@ -1152,6 +1153,17 @@ function updateStrip(platform,nearby,liveOk,delayHint,pending,heldInfo){
   for(var i=0;i<limits.length;i++){if(until<=limits[i]){index=i;break;}}
   if(index>=0)arrows.push({index:index,name:STRIP_STATIONS[platform][index],main:true});
  }
+ if(passingHold&&passingHold.platform===platform){
+  /* 通過列車が当駅を通過した直後: 矢印をまず「当駅」にして
+     見せてから消す (うーちゃん, 2026-12-27)。後続の普通の
+     矢印は薄いまま残し、当駅の矢印が主になる。走行位置の
+     更新間隔で当駅を飛び越えて消えてしまっても、この順番を
+     省かない。 */
+  arrows=arrows.filter(function(a){return a.index!==0;})
+   .map(function(a){return{index:a.index,name:a.name,main:false};});
+  arrows.unshift({index:0,name:"当駅",main:true});
+  if(passingHold.estimated)estimated=true;
+ }
  var target={platform:platform,arrows:arrows};
  stripChip.hidden=!estimated;
  stripEl.setAttribute("aria-label","列車走行位置。"+platform+"番線の列車は"
@@ -1163,7 +1175,11 @@ function updateStrip(platform,nearby,liveOk,delayHint,pending,heldInfo){
  stripCurrent=target;
  cancelAnimationFrame(stripRaf);
  if(reducedMotion.matches){renderStripFace(target,target);stripLeaf.style.display="none";return;}
- var start=performance.now()+POSITION_STRIP_FLIP_DELAY_MS,duration=620;
+ /* 通過列車の「当駅」矢印が出るとき・消えるときは遅らせない。
+    消えると同時に下段の列車が上段へ上がるため、帯と行の
+    パタパタを同じ瞬間に始める (うーちゃん, 2026-12-27)。 */
+ var start=performance.now()
+  +(flipImmediate?0:POSITION_STRIP_FLIP_DELAY_MS),duration=620;
  renderStripFace(target,from);
  stripFront.innerHTML=plateFaceHTML(from);
  stripBack.innerHTML=plateFaceHTML(target);
@@ -1404,6 +1420,34 @@ function applyOverrides(row,overrides){
    走行位置が取れないときは、分かっている遅れ分だけ残す。 */
 var heldState={};
 var currentHeldInfo=null;
+/* ---- 通過列車が当駅を通過したら、矢印「当駅」→消えると同時に
+   下段を上段へ (うーちゃん, 2026-12-27) ----
+   走行位置は約1分ごとの更新なので、スカイライナー等は
+   京成高砂・矢切の次にいきなり消えて、矢印が「当駅」になる
+   ところを見せずに下段が繰り上がってしまうことがある。
+   上段が「通　過」だった列車が走行位置から消えたら、まず
+   矢印を「当駅」にして少し見せ、その矢印が消えるのと同時に
+   下段の列車を上段に表示する。矢印が既に「当駅」まで来て
+   いた場合は余分に待たず、消える瞬間と繰り上げを同時にする。
+   時刻表だけの通過表示 (土休日) でも同じ順番にする。 */
+var PASSING_AT_STATION_HOLD_MS=2600;
+var passingTrack={};      /* 番線ごと: 走行位置で見えている通過列車 */
+var timetablePassing={};  /* 番線ごと: 時刻表の「通　過」上段 */
+var passingArrowHold=null; /* 今回の update で帯に出す「当駅」矢印 */
+var stripFlipImmediate=false; /* 今回の update で帯を遅らせず回す */
+function passingTrainKey(t){
+ return t.trainNo?("no:"+t.trainNo)
+  :(t.typeName+"|"+(t.destName||""));}
+function startPassingHold(platform,track,lowerRow,estimated){
+ var until=Date.now()+PASSING_AT_STATION_HOLD_MS;
+ passingTrack[platform]=Object.assign({},track,
+  {holdUntil:until,holdLowerRow:lowerRow,holdEstimated:!!estimated});
+ passingArrowHold={platform:platform,until:until,estimated:!!estimated};
+ stripFlipImmediate=true;
+ /* 矢印が消える時刻に合わせて繰り上げを起こす (1秒ごとの
+    update 待ちで遅れないように)。 */
+ setTimeout(function(){update(false);},PASSING_AT_STATION_HOLD_MS+30);
+ return[indicationRow("通　過"),lowerRow];}
 function effDepMinutes(dep,nowFloat){
  var m=dep.minutes;
  if(m>=1440&&nowFloat<360)return m-1440;
@@ -1538,6 +1582,7 @@ function rememberedOrDelayHold(deps,platform,live,nowFloat,opDelay,dayType){
  return best;}
 function liveRows(base,live,platform,depIndex,dayType){
  currentHeldInfo=null;
+ passingArrowHold=null;
  /* 在線表示 (赤い矢印の帯) に停車列車が出たら、同時に行先なども
     出す。時刻が過ぎても、その列車が新柴又に来るまでは表示し、
     次の列車に切り替えない (うーちゃん, 2026-12-27)。
@@ -1576,11 +1621,37 @@ function liveRows(base,live,platform,depIndex,dayType){
   if(until>(platform===2?9.5:11))return rows;
   return[Object.assign({},nextStopping,{remarkIndex:opRemark}),
    followingStopping(stopIdx)];}
+ /* 「当駅」矢印を見せている間は、上段「通　過」・下段はその
+    次の列車のままにする。走行位置が取れている場合は下の
+    本処理で扱うので、ここでは取れていない場合だけ見る。 */
+ var nowMs=Date.now();
+ var suspended=!!(live&&live.operation&&live.operation.suspended);
+ var track0=passingTrack[platform];
+ if(track0&&track0.holdUntil&&!(live&&live.position)){
+  if(suspended){delete passingTrack[platform];}
+  else if(nowMs<track0.holdUntil){
+   passingArrowHold={platform:platform,until:track0.holdUntil,
+    estimated:!!track0.holdEstimated};
+   return[indicationRow("通　過"),track0.holdLowerRow||nextStopping];}
+  else{
+   /* 矢印が消えるのと同時に、下段の列車を上段へ。 */
+   delete passingTrack[platform];
+   stripFlipImmediate=true;}}
+ if(!(live&&live.position)){
+  if(suspended){delete timetablePassing[platform];}
+  else if(!isPassingRow(base[0])){
+   var tt=timetablePassing[platform];
+   if(tt){delete timetablePassing[platform];
+    /* 時刻表の通過時刻を過ぎて上段が切り替わる瞬間も、まず
+       矢印を「当駅」にしてから下段を繰り上げる。番線を
+       切り替えて戻ってきた等の古い記憶では出さない。 */
+    if(nowMs-tt.lastSeenAt<=20000&&tt.lowerRow)
+     return startPassingHold(platform,{},tt.lowerRow,true);}}}
  var hasLive=!!(live&&live.ok&&(live.operation||live.position));
  var remembered=heldState[platform];
  if(!hasLive&&!(remembered&&remembered.minutes!==undefined)
   &&!(lastPosition&&Date.now()-lastPositionAt<=20*60000))
-  return promoteForEstimatedStrip(base);
+  return trackTimetablePassing(promoteForEstimatedStrip(base));
  function heldRow(h){
   var train=h.train||null;
   var di=h.dep.destIndex;
@@ -1598,6 +1669,13 @@ function liveRows(base,live,platform,depIndex,dayType){
     (新柴又には止まらないため。うーちゃん, 2026-12-27)。
     位置は赤い矢印の帯の方で分かる。 */
  function passingRow(){return indicationRow("通　過");}
+ /* 時刻表の「通　過」が実際に上段に出たときだけ覚える。推定の
+    矢印や遅れた普通が先に上段へ上がっている場合は、通過の
+    順番を後から割り込ませない。 */
+ function trackTimetablePassing(rows){
+  if(!(live&&live.position)&&isPassingRow(rows[0]))
+   timetablePassing[platform]={lowerRow:rows[1],lastSeenAt:Date.now()};
+  return rows;}
  function liveRank(t){return liveRankOf(t,platform);}
  /* 残す列車を決める。走行位置の普通列車を時刻表に当て、
     当てられなければ記憶・遅れで残す。帯に普通が出ているのに
@@ -1641,6 +1719,46 @@ function liveRows(base,live,platform,depIndex,dayType){
    if(t.direction!==platform||t.typeName==="普通")return;
    if(!passingLive||liveRank(t)<liveRank(passingLive))passingLive=t;});
  var heldRank=held&&held.train?liveRank(held.train):99;
+ if(live&&live.position)delete timetablePassing[platform];
+ var passingUpper=!!(passingLive&&liveRank(passingLive)<heldRank);
+ var lowerAfterPassing=held?heldRow(held)
+  :Object.assign({},nextStopping,{remarkIndex:opRemark});
+ var track=passingTrack[platform],holdArrowShown=false;
+ if(track&&track.holdUntil){
+  if(!passingLive&&Date.now()<track.holdUntil){
+   /* 矢印「当駅」を見せている間、上段は「通　過」のまま。 */
+   passingArrowHold={platform:platform,until:track.holdUntil,
+    estimated:!!track.holdEstimated};
+   return[passingRow(),track.holdLowerRow||lowerAfterPassing];}
+  /* 見せ終わった、または次の列車がもう来ている。矢印が消える
+     のと同時に下段を上段へ上げるため、帯は遅らせず回す。 */
+  delete passingTrack[platform];
+  stripFlipImmediate=true;
+  holdArrowShown=true;
+  track=null;}
+ if(passingLive){
+  var pIndex=passingLive.where?0:placeIndex(passingLive.place,platform);
+  var pKey=passingTrainKey(passingLive);
+  if(track&&track.key&&track.key!==pKey&&track.wasUpper)
+   stripFlipImmediate=true;
+  passingTrack[platform]={key:pKey,lastIndex:pIndex,
+   seenAtStation:pIndex===0||holdArrowShown
+    ||!!(track&&track.key===pKey&&track.seenAtStation),
+   wasUpper:passingUpper,lastSeenAt:Date.now()};}
+ else if(track&&live&&live.position){
+  /* 走行位置から消えた。通過列車が当駅を通過したら、矢印が
+     「当駅」になって、それが消えたと同時に次の下の段の列車を
+     上に表示する (うーちゃん, 2026-12-27)。更新の間隔で
+     当駅を飛び越えた場合は、まず「当駅」の矢印を見せる。
+     既に「当駅」まで来ていた場合は待たず、消える瞬間と
+     繰り上げを同時にする。 */
+  delete passingTrack[platform];
+  var shouldSequence=track.wasUpper
+   ||(!held&&track.lastIndex>=0&&track.lastIndex<=1);
+  if(shouldSequence&&Date.now()-track.lastSeenAt<=3*60000){
+   if(!track.seenAtStation&&track.lastIndex>=0&&track.lastIndex<=2)
+    return startPassingHold(platform,track,lowerAfterPassing,false);
+   stripFlipImmediate=true;}}
  /* 通過列車の方が当駅に近いなら上段は「通　過」、下段は後続の
     普通。新柴又を通過するまでは上段に残り、消えたら普通が
     上段に上がる。 */
@@ -1657,11 +1775,11 @@ function liveRows(base,live,platform,depIndex,dayType){
  if(passingLive){
   return[passingRow(),
    Object.assign({},nextStopping,{remarkIndex:opRemark})];}
- if(opRemark===0)return promoteForEstimatedStrip(base);
+ if(opRemark===0)return trackTimetablePassing(promoteForEstimatedStrip(base));
  var rows=base.map(function(r){return Object.assign({},r);});
  var target=rows.find(function(r){return r.minutes>=0;});
  if(target)target.remarkIndex=opRemark;
- return promoteForEstimatedStrip(rows);}
+ return trackTimetablePassing(promoteForEstimatedStrip(rows));}
 var state={platform:2,manual:false,overrides:Object.assign({},NO_OVERRIDES),
  launchRows:null,specialShown:false,specialCount:0,now:jstNow(),depIndex:0};
 state.depIndex=nextIndex(departures(state.now.dayType,2),state.now.minutes);
@@ -1742,10 +1860,13 @@ function update(forceSpin){
   if(near.length)delayHint=near[0].delayMinutes||0;}
  if(!delayHint&&liveData&&liveData.operation)
   delayHint=liveData.operation.delayMinutes||0;
+ if(state.manual)passingArrowHold=null;
  updateStrip(state.platform,
   posOk?(liveData.position.nearby||[])
    .concat(liveData.position.passing||[]):[],posOk,
-  delayHint,livePending,state.manual?null:currentHeldInfo);
+  delayHint,livePending,state.manual?null:currentHeldInfo,
+  state.manual?null:passingArrowHold,stripFlipImmediate);
+ stripFlipImmediate=false;
  document.getElementById("dayType").textContent=
   state.now.dayType==="holiday"?"土休日ダイヤ":"平日ダイヤ";
  var liveText=null;
