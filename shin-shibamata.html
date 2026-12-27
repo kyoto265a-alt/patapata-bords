@@ -1069,13 +1069,14 @@ function placeIndex(place,platform){
   case "E212":case "U212":return 2;case "E213":case "U213":return 3;
   case "E148":case "U148":return 4;default:return -1;}}
  switch(place){
-  case "E211":case "D211":return 0;case "E011":case "D011":return 1;
+  case "E211":case "D211":return 0;
+  case "E011":case "D011":case "W011":return 1;
   case "E010":case "S010":case "D010":return 2;case "E051":case "D051":return 3;
   case "E050":case "D050":return 4;default:return -1;}}
 function placeRank(place,platform){
  var order=platform===1
   ?["E211","U211","E140","U140","E212","U212","E213","U213","E148","U148"]
-  :["E211","D211","E011","D011","E010","S010","D010","E051","D051","E050","D050"];
+  :["E211","D211","E011","W011","D011","E010","S010","D010","E051","D051","E050","D050"];
  var i=order.indexOf(place);return i>=0?i:50;}
 function plateFaceHTML(face){
  var html='<div class="flap-face pos-flap-face"><div class="pos-flap-line"></div>';
@@ -1108,8 +1109,8 @@ function renderStripFace(topFace,bottomFace){
  stripBottom.innerHTML=plateFaceHTML(bottomFace);}
 function updateStrip(platform,nearby,liveOk,delayHint,pending,heldInfo){
  var mine=(nearby||[]).filter(function(t){return t.direction===platform
-   &&(t.typeName==="普通"
-     ||(platform===2&&t.typeName==="スカイライナー"))
+   &&(t.typeName==="普通"||t.typeName==="スカイライナー"
+     ||t.typeName==="アクセス特急")
    &&placeIndex(t.place,platform)>=0;})
   .sort(function(a,b){return placeRank(a.place,platform)-placeRank(b.place,platform);});
  var arrows=[],estimated=false;
@@ -1120,8 +1121,9 @@ function updateStrip(platform,nearby,liveOk,delayHint,pending,heldInfo){
      (2026-12-27 19:46発で指摘)。取得が失敗してから推定する。 */
  }else if(liveOk){
   /* 走行位置が取れているときはそれをそのまま信じる。帯の範囲
-     (2番線なら四ツ木〜当駅、スカイライナーは青砥〜当駅) に
-     列車がいなければ矢印なし。
+     (2番線なら四ツ木〜当駅、スカイライナーは青砥〜当駅、
+     アクセス特急は四ツ木〜当駅、上野始発のアクセス特急は
+     青砥〜当駅) に列車がいなければ矢印なし。
      以前はここで時刻表推定に落ち、発車11分前でも京成高砂に
      いるように表示していた (2026-12-27 19:46発で指摘)。 */
   mine.slice(0,3).forEach(function(t){var index=placeIndex(t.place,platform);
@@ -1255,7 +1257,7 @@ function parseTrainPosition(json){
  var DOWN_DESTS=["矢切","東松戸","新鎌ヶ谷","千葉ニュータウン中央","印西牧の原","印旛日本医大","成田湯川","空港第2ビル","成田空港"];
  var UP_DESTS=["京成高砂","青砥","日暮里","京成上野","押上","浅草","浅草橋","泉岳寺","品川","羽田空港","西馬込","金沢文庫","三浦海岸","三崎口","逗子・葉山","京急久里浜","浦賀","横浜","京急川崎","神奈川新町","八広"];
  var UP_SECTIONS=["U211","U140","U212","U213","U148"];
- var DOWN_SECTIONS=["D211","D011","S010","D010","D051","D050"];
+ var DOWN_SECTIONS=["D211","W011","D011","S010","D010","D051","D050"];
  var UP_STATIONS=["E140","E212","E213","E148"];
  var DOWN_STATIONS=["E011","E010","E051","E050"];
  function pushNearby(tr,direction,place){if(tr.sy!=="6")return;
@@ -1280,28 +1282,69 @@ function parseTrainPosition(json){
       北総方面の普通だけを拾うので3・4どちらでも安全。 */
    var downBs=(station.id==="E010"||station.id==="E011")?["3","4"]:["2"];
    if(downBs.indexOf(tr.bs)>=0)pushNearby(tr,2,station.id);});});
- /* スカイライナー下り (上野→成田空港) は押上線の四ツ木・京成立石を
-    通らず青砥から帯の範囲に入る。列車走行位置で青砥に出たら、
-    そこから赤い矢印の帯に出す (うーちゃん, 2026-12-27)。
-    青砥より手前 (京成本線) では出さない。青砥→京成高砂の区間は
-    D011、京成高砂→新柴又は D211。 */
- var skyliner=[];
- function pushSkyliner(tr,place){if(tr.sy!=="0")return;
+ /* 新柴又を通過する優等列車 (スカイライナー・アクセス特急) も
+    赤い矢印の帯に出す。スカイライナー下り (上野→成田空港) は
+    押上線の四ツ木・京成立石を通らず青砥から帯の範囲に入るので、
+    列車走行位置で青砥に出たらそこから出す。青砥より手前
+    (京成本線) では出さない (うーちゃん, 2026-12-27)。
+    アクセス特急下りは始発で入り方が違う: 羽田空港発など
+    押上線を通る列車は四ツ木から、上野始発は本線を通って
+    四ツ木・京成立石を通らないので青砥から出す
+    (うーちゃん, 2026-12-27)。どちらもその駅に出てからで、
+    駅へ向かう区間ではまだ出さない。京成高砂にいるのに
+    在線が出なかったのは、この列車を拾っていなかったため
+    (2026-12-27 20:27)。
+    上り (1番線) も東松戸から当駅まで同じように出す。
+    区間IDは向かう駅のID: D050=四ツ木へ、D051=京成立石へ、
+    S010=押上線から青砥へ、D010=本線から青砥へ、
+    W011=青砥から京成高砂へ (北総方面の線路)、
+    D011=本線から京成高砂へ、D211=当駅へ。
+    本線経由の特急・快特等 (京成高砂から京成小岩方面へ行く列車)
+    は新柴又を通らないので、種別と行先で除く。 */
+ var passing=[];
+ var PASSING_DOWN_DESTS=["成田空港","空港第2ビル"];
+ var PASSING_UP_DESTS=["京成上野","日暮里","羽田空港","西馬込",
+  "押上","泉岳寺","品川"];
+ function pushPassing(tr,direction,place){
+  var typeName=ZAISEN_TYPE_NAMES[tr.sy];
+  if(typeName!=="スカイライナー"&&typeName!=="アクセス特急")return;
   var destName=ZAISEN_DEST_NAMES[tr.ik]||null;
-  if(destName!=="成田空港"&&destName!=="空港第2ビル")return;
-  skyliner.push({direction:2,place:place,typeName:"スカイライナー",
+  if(direction===2&&PASSING_DOWN_DESTS.indexOf(destName)<0)return;
+  if(direction===1&&PASSING_UP_DESTS.indexOf(destName)<0)return;
+  passing.push({direction:direction,place:place,typeName:typeName,
    destName:destName,
    delayMinutes:isFinite(Number(tr.dl))?Number(tr.dl):0,trainNo:tr.no});}
+ var DOWN_PASSING_SECTIONS=["D050","D051","S010","D010","W011","D011","D211"];
+ var DOWN_PASSING_STATIONS=["E050","E051","E010","E011","E211"];
+ var UP_PASSING_SECTIONS=["U148","U213","U212","U140","U211"];
+ var UP_PASSING_STATIONS=["E148","E213","E212","E140","E211"];
  (data.EK||[]).forEach(function(section){
-  if(section.id==="D011"||section.id==="D211")
-   section.tr.forEach(function(tr){pushSkyliner(tr,section.id);});});
+  if(DOWN_PASSING_SECTIONS.indexOf(section.id)>=0)
+   section.tr.forEach(function(tr){
+    /* スカイライナーは青砥駅に出てから。青砥へ向かう区間
+       (S010/D010) と四ツ木・京成立石の区間では出さない。 */
+    if(tr.sy==="0"&&section.id!=="W011"&&section.id!=="D011"
+     &&section.id!=="D211")return;
+    /* アクセス特急は四ツ木駅から。ただし上野始発は本線を
+       通るので青砥駅から: 四ツ木へ向かう区間 (D050) と、
+       本線から青砥へ向かう区間 (D010) ではまだ出さない。
+       押上線から青砥へ向かう区間 (S010) は四ツ木・京成立石を
+       通ってきた列車なので、そのまま出す。 */
+    if((tr.sy==="17"||tr.sy==="18")
+     &&(section.id==="D050"||section.id==="D010"))return;
+    pushPassing(tr,2,section.id);});
+  else if(UP_PASSING_SECTIONS.indexOf(section.id)>=0)
+   section.tr.forEach(function(tr){pushPassing(tr,1,section.id);});});
  (data.TS||[]).forEach(function(station){
-  if(station.id==="E010"||station.id==="E011")
-   station.tr.forEach(function(tr){pushSkyliner(tr,station.id);});
-  else if(station.id==="E211")station.tr.forEach(function(tr){
-   if(tr.bs==="2")pushSkyliner(tr,"E211");});});
+  if(DOWN_PASSING_STATIONS.indexOf(station.id)>=0)
+   station.tr.forEach(function(tr){
+    if(tr.sy==="0"&&station.id!=="E010"&&station.id!=="E011"
+     &&station.id!=="E211")return;
+    pushPassing(tr,2,station.id);});
+  if(UP_PASSING_STATIONS.indexOf(station.id)>=0)
+   station.tr.forEach(function(tr){pushPassing(tr,1,station.id);});});
  return{updatedAt:String(dt.hh).padStart(2,"0")+":"+String(dt.mm).padStart(2,"0"),
-  trains:trains,nearby:nearby,skyliner:skyliner};}
+  trains:trains,nearby:nearby,passing:passing};}
 var liveData=null,livePending=true,liveRefreshing=false;
 var lastOperation=null,lastOperationAt=0,lastPosition=null,lastPositionAt=0;
 /* 受信中表示: 運行情報・列車走行位置を取りに行っている間だけ、
@@ -1471,7 +1514,7 @@ function rememberedOrDelayHold(deps,platform,live,nowFloat,opDelay,dayType){
     if(h.trainNo){
      stillListed=((live.position.nearby||[])
        .concat(live.position.trains||[])
-       .concat(live.position.skyliner||[])).some(function(t){
+       .concat(live.position.passing||[])).some(function(t){
        return t.direction===platform&&t.trainNo===h.trainNo;});}
     if(stillListed)return held;
     /* 当駅付近まで見えていて消えたら、着いて発車したものとして
@@ -1607,7 +1650,7 @@ function liveRows(base,live,platform,depIndex,dayType){
   .filter(function(t){return t.direction===platform;});
  /* 帯・接近・在駅に出ている通過列車のうち一番近いもの。 */
  var passingLive=null;
- trains.concat((live&&live.position&&live.position.skyliner)||[])
+ trains.concat((live&&live.position&&live.position.passing)||[])
   .forEach(function(t){
    if(t.direction!==platform||t.typeName==="普通")return;
    if(!passingLive||liveRank(t)<liveRank(passingLive))passingLive=t;});
@@ -1717,7 +1760,7 @@ function update(forceSpin){
   delayHint=liveData.operation.delayMinutes||0;
  updateStrip(state.platform,
   posOk?(liveData.position.nearby||[])
-   .concat(liveData.position.skyliner||[]):[],posOk,
+   .concat(liveData.position.passing||[]):[],posOk,
   delayHint,livePending,state.manual?null:currentHeldInfo);
  document.getElementById("dayType").textContent=
   state.now.dayType==="holiday"?"土休日ダイヤ":"平日ダイヤ";
