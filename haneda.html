@@ -12,9 +12,9 @@ html{background:#101010}
 body{margin:0;background:#101010;color:#f2ede2;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
 button{font:inherit;cursor:pointer;border:0;-webkit-tap-highlight-color:transparent}
 button:focus-visible{outline:3px solid #f68b1f;outline-offset:2px}
-main{max-width:1320px;margin:0 auto;padding:12px 8px 8px}
-@media(min-width:640px){main{padding-left:16px;padding-right:16px}}
-.board-wrap{width:min(100%,1280px,150dvh);margin:0 auto}
+main{max-width:2125px;margin:0 auto;padding:10px 6px 8px}
+@media(min-width:640px){main{padding-left:12px;padding-right:12px}}
+.board-wrap{width:100%;margin:0 auto}
 .status{margin-top:12px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 4px;font-size:13px;color:#b8b0a0}
 .status .day{flex:none;white-space:nowrap}
 .status .live{text-align:right}
@@ -44,7 +44,7 @@ body.panel-hidden .fs-stage.fs-pseudo .fs-note,
 body.panel-hidden .fs-stage:fullscreen .fs-rotate-hint,
 body.panel-hidden .fs-stage.fs-pseudo .fs-rotate-hint{display:none}
 body.panel-hidden .fs-stage:fullscreen .board,
-body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5cqw)}
+body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),48cqw)}
 /* 羽田空港パタパタ board. All sizes in cqw against the board
    container so the whole housing scales like the real sign,
    phone width first. */
@@ -56,8 +56,11 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 
 .board {
   background: linear-gradient(180deg, #241c16 0%, #171310 12%, #14100d 100%);
-  border-radius: 3.2cqw;
-  padding: 3cqw 3.5cqw 3.6cqw;
+  border-radius: 2.4cqw;
+  /* Wider, more oblong housing （横に延ばして長方形に）: slimmer
+     padding/header/labels/rows against the full width, so the
+     board sits at roughly 1.9:1 instead of the old ~1.55:1. */
+  padding: 2.1cqw 2.4cqw 2.4cqw;
   box-shadow:
     0 18px 40px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
@@ -72,21 +75,21 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 .board-header {
   display: flex;
   align-items: flex-start;
-  gap: 2.5cqw;
+  gap: 2cqw;
 }
 
 .board-header-main {
   flex: 1;
   min-width: 0;
-  padding-top: 0.6cqw;
+  padding-top: 0.4cqw;
 }
 
 .board-direction {
   display: flex;
   align-items: center;
-  gap: 1.6cqw;
+  gap: 1.4cqw;
   font-weight: 700;
-  font-size: 4.85cqw;
+  font-size: 4.5cqw;
   line-height: 1.15;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -94,24 +97,25 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 
 .board-plane-box {
   flex: none;
-  width: 7.4cqw;
-  height: 7.4cqw;
+  width: 6.6cqw;
+  height: 6.6cqw;
   background: #f7f4ee;
-  border-radius: 1.4cqw;
+  border-radius: 1.2cqw;
   display: grid;
   place-items: center;
   color: #171310;
 }
 
 .board-plane-box svg {
-  width: 5.6cqw;
-  height: 5.6cqw;
+  width: 5cqw;
+  height: 5cqw;
   transform: rotate(-45deg);
 }
 
 .board-direction-en {
-  margin-top: 0.8cqw;
-  font-size: 2.7cqw;
+  margin-top: 0.5cqw;
+  font-size: 2.45cqw;
+  line-height: 1.2;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: #e8e2d6;
@@ -120,7 +124,7 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 
 .board-platform {
   flex: none;
-  font-size: 9.5cqw;
+  font-size: 8.6cqw;
   font-weight: 800;
   line-height: 0.95;
   padding-right: 0.5cqw;
@@ -132,18 +136,23 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
   /* 種別 | 行先 | 時: | 分 | 番線 | 備考 — no colon unit: the
      old colon column's width goes into the hour flap, whose
      leaf carries the ":" printed on its right side. */
-  grid-template-columns: 285fr 560fr 180fr 140fr 105fr 285fr;
-  column-gap: 1.1cqw;
+  /* Extra width goes to 行先 and 備考, the columns that use it.
+     備考 is 675fr = a further 1.5x its former 450fr
+     （備考欄はさらに1.5倍にして）; main's max-width grew by the
+     same total (1880→2125px) so the other columns keep their
+     size on wide screens. */
+  grid-template-columns: 270fr 600fr 175fr 135fr 100fr 675fr;
+  column-gap: 0.9cqw;
 }
 
 .board-labels {
-  margin-top: 2.2cqw;
-  margin-bottom: 1.2cqw;
+  margin-top: 1.5cqw;
+  margin-bottom: 0.9cqw;
   align-items: end;
 }
 
 .board-label {
-  font-size: 2.9cqw;
+  font-size: 2.45cqw;
   font-weight: 700;
   line-height: 1.1;
   white-space: nowrap;
@@ -151,7 +160,7 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 
 .board-label small {
   display: block;
-  font-size: 1.95cqw;
+  font-size: 1.6cqw;
   font-weight: 600;
   color: #cfc7b8;
   letter-spacing: 0.03em;
@@ -165,13 +174,15 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 .board-rows {
   display: flex;
   flex-direction: column;
-  gap: 1.4cqw;
+  gap: 1cqw;
 }
 
 .board-row {
-  /* Narrower (shorter) rows: 15cqw originally, then 13.5cqw,
-     then 12cqw at うーちゃん's repeated 「もう少し狭く」. */
-  height: 12cqw;
+  /* Shorter rows for the oblong housing: 15cqw originally, then
+     13.5, 12, 10 at うーちゃん's repeated 「もう少し狭く」, now
+     8.8 （一段一段の縦幅をもう少し短くして） with the flap type
+     sized down (and stretched sideways) to match in faceHTML. */
+  height: 8.8cqw;
 }
 
 /* --- one flap unit -------------------------------------------------- */
@@ -311,14 +322,14 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 }
 
 .flap-plane {
-  width: 3.7cqw;
-  height: 3.7cqw;
+  width: 2.6cqw;
+  height: 2.6cqw;
   flex: none;
   transform: rotate(-45deg);
 }
 
 .flap-sub {
-  margin-top: 0.4cqw;
+  margin-top: 0.3cqw;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: 0.02em;
@@ -349,7 +360,7 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 /* The stage wraps the board plus a small control bar. In real
    fullscreen (:fullscreen) or the pseudo-fullscreen overlay used
    when the host webview refuses the Fullscreen API, the board
-   stretches to the full screen width — no 1280px cap, no side
+   stretches to the full screen width — no width cap, no side
    margins on a tablet — and scales proportionally (cqw inside).
    Its height is capped to the screen so nothing is clipped:
    header/labels/padding tighten and the flap rows flex shorter
@@ -391,14 +402,15 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 
 .fs-stage:fullscreen .board-wrap,
 .fs-stage.fs-pseudo .board-wrap {
-  /* Full available screen width, overriding the inline
-     min(100%, 1280px, 150dvh) cap used in normal display. */
+  /* Full available screen width. */
   width: 100% !important;
   flex: none;
 }
 .fs-stage:fullscreen .board,
 .fs-stage.fs-pseudo .board {
-  height: min(calc(100dvh - 92px), 45.5cqw);
+  /* Oblong housing: cap near the natural ~46cqw height so each
+     of the three rows keeps its ~8.8cqw height when height allows. */
+  height: min(calc(100dvh - 92px), 46cqw);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -407,26 +419,26 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 }
 .fs-stage:fullscreen .board-direction,
 .fs-stage.fs-pseudo .board-direction {
-  font-size: 4.6cqw;
+  font-size: 4cqw;
 }
 .fs-stage:fullscreen .board-plane-box,
 .fs-stage.fs-pseudo .board-plane-box {
-  width: 6.2cqw;
-  height: 6.2cqw;
+  width: 5.6cqw;
+  height: 5.6cqw;
 }
 .fs-stage:fullscreen .board-plane-box svg,
 .fs-stage.fs-pseudo .board-plane-box svg {
-  width: 4.7cqw;
-  height: 4.7cqw;
+  width: 4.2cqw;
+  height: 4.2cqw;
 }
 .fs-stage:fullscreen .board-direction-en,
 .fs-stage.fs-pseudo .board-direction-en {
   margin-top: 0.4cqw;
-  font-size: 2.3cqw;
+  font-size: 2.1cqw;
 }
 .fs-stage:fullscreen .board-platform,
 .fs-stage.fs-pseudo .board-platform {
-  font-size: 10.5cqw;
+  font-size: 8.6cqw;
 }
 .fs-stage:fullscreen .board-labels,
 .fs-stage.fs-pseudo .board-labels {
@@ -435,11 +447,11 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),45.5
 }
 .fs-stage:fullscreen .board-label,
 .fs-stage.fs-pseudo .board-label {
-  font-size: 2.4cqw;
+  font-size: 2.2cqw;
 }
 .fs-stage:fullscreen .board-label small,
 .fs-stage.fs-pseudo .board-label small {
-  font-size: 1.6cqw;
+  font-size: 1.45cqw;
 }
 .fs-stage:fullscreen .board-rows,
 .fs-stage.fs-pseudo .board-rows {
@@ -818,7 +830,10 @@ function fit(text,availCqw,maxCqw,condenseBelow){
   if(condenseBelow===undefined) condenseBelow=1;
   var chars=Math.max(1,Array.from(text).length);
   var natural=availCqw/chars;
-  if(natural>=maxCqw) return {fontSize:maxCqw+"cqw",transform:"translateX(-50%) scaleX(1)"};
+  /* Short text in the wider, shorter flaps: keep the height-capped
+     size and stretch sideways (up to 1.22x) so it still fills the
+     leaf instead of shrinking into the middle. */
+  if(natural>=maxCqw) return {fontSize:maxCqw+"cqw",transform:"translateX(-50%) scaleX("+Math.min(1.22,natural/maxCqw)+")"};
   var scaleX=Math.max(condenseBelow,Math.min(1,natural/(maxCqw*0.82)));
   var size=Math.min(maxCqw,availCqw/(chars*scaleX));
   return {fontSize:size+"cqw",transform:"translateX(-50%) scaleX("+scaleX+")"};
@@ -826,30 +841,41 @@ function fit(text,availCqw,maxCqw,condenseBelow){
 function faceHTML(value,kind){
   var bg=value.bg||"#0c0c0e";
   if(!value.text) return '<div class="flap-face" style="background:'+bg+'"></div>';
-  var main, subSize="1.9cqw";
+  var main, subSize="1.6cqw";
+  /* Avail widths in cqw track the grid shares: with 備考 at 675fr
+     the other columns are 1730/1955 as wide in cqw (their physical
+     size is unchanged at the wider max-width), and 備考 text gets
+     19.9→27.6cqw so long remarks sit less condensed. 種別 and
+     行先 kanji keep stepping down at うーちゃん's requests
+     （種別の文字と行先の漢字を少し小さく表示して → 行き先の文字
+     種別の文字をもう少し小さく描いて → 種別と行き先の文字を
+     もう少し小さくしてください）: max 5.6→5.0→4.5→4.0cqw and
+     6.0→5.4→4.9→4.4cqw, stretching sideways to still fill the leaf.
+     時・分・番線 digits scale with their narrower columns
+     (6.0→5.3cqw) so they keep fitting the flap. */
   if(kind==="type"){
-    main=fit(value.text,value.plane?9.4:14.0,6.4,0.78);
-    subSize=(value.sub&&value.sub.length>12)?"1.45cqw":"1.9cqw";
+    main=fit(value.text,value.plane?8.6:11.0,4.0,0.78);
+    subSize=(value.sub&&value.sub.length>12)?"1.25cqw":"1.6cqw";
   }else if(kind==="dest"){
-    main=Array.from(value.text).length>8?fit(value.text,23.5,6.9,0.52):fit(value.text,27.5,6.9,0.62);
+    main=Array.from(value.text).length>8?fit(value.text,21.9,4.4,0.52):fit(value.text,25.8,4.4,0.62);
     var subChars=value.sub?value.sub.length:0;
-    subSize=Math.min(2.3,62/Math.max(10,subChars))+"cqw";
+    subSize=Math.min(1.95,68/Math.max(10,subChars))+"cqw";
   }else if(kind==="remarks"){
-    main=fit(value.text,10.6,3.7,0.52);
-    subSize=(value.sub&&value.sub.length>11)?"1.25cqw":"1.5cqw";
+    main=fit(value.text,27.6,3.6,0.52);
+    subSize=(value.sub&&value.sub.length>11)?"1.1cqw":"1.3cqw";
   }else if(kind==="track"){
-    main={fontSize:"6.9cqw",transform:"translateX(-50%) scaleX(0.92)"};
+    main={fontSize:"5.3cqw",transform:"translateX(-50%) scaleX(0.98)"};
   }else if(kind==="hour"){
     /* ":" printed on the right side of the hour leaf itself;
        single-digit hour shifts right so the colon stays put.
        Blank leaf (early return above) carries no colon. */
-    main={fontSize:"6.9cqw",transform:value.text.length===1
-      ?"translateX(-50%) scaleX(0.92) translateX(1.9cqw)"
-      :"translateX(-50%) scaleX(0.92)"};
+    main={fontSize:"5.3cqw",transform:value.text.length===1
+      ?"translateX(-50%) scaleX(0.98) translateX(1.3cqw)"
+      :"translateX(-50%) scaleX(0.98)"};
   }else{
-    main={fontSize:"6.9cqw",transform:"translateX(-50%) scaleX(0.92)"};
+    main={fontSize:"5.3cqw",transform:"translateX(-50%) scaleX(0.98)"};
   }
-  if(kind==="dest") main={fontSize:main.fontSize,transform:main.transform+" translateY(-0.65cqw)"};
+  if(kind==="dest") main={fontSize:main.fontSize,transform:main.transform+" translateY(-0.45cqw)"};
   var shown=kind==="hour"?value.text+":":value.text;
   return '<div class="flap-face" style="background:'+bg+'">'
     +'<div class="'+(kind==="remarks"?"flap-text flap-text-remarks":"flap-text")+'">'
@@ -949,8 +975,9 @@ Flap.prototype.spinTo=function(targetIndex,spec){
 
 /* ---------- board sequencing ---------- */
 /* Units start one after another （種別→行先→時→分→番線→備考,
-   ~180ms apart; ":" is on the hour leaf, no colon unit) and the
-   lower row starts only after the upper row is >half done.
+   ~180ms apart; ":" is on the hour leaf, no colon unit) and each
+   lower row starts only after the row above is >half done
+   (row index × that delay, so the third row cascades last).
    種別・番線 shortest path only; 時刻 (hour/minute) and 備考
    (remarks) take NO extra rounds in either mode — straight
    forward to the target only (「備考欄は複数回回さない」). */
@@ -1000,7 +1027,7 @@ function applyOverrides(row){
 }
 function liveRows(base){
   if(!live||!live.ok||!live.operation) return base;
-  if(live.operation.suspended) return [indicationRow("運転を見合わせています"),base[0]];
+  if(live.operation.suspended) return [indicationRow("運転を見合わせています"),base[0],base[1]];
   var opRemark=remarkIndexForDelay(live.operation.delayMinutes,live.operation.delayed);
   if(opRemark===0) return base;
   var rows=base.map(function(r){return Object.assign({},r);});
@@ -1011,15 +1038,23 @@ function liveRows(base){
 function computeRows(){
   if(launchRows) return launchRows;
   var deps=departures(nowInfo.dayType), base;
+  /* Three rows （三段表示）: the next three departures. An
+     indication （当駅止まり etc.) takes the top row and the
+     following two departures fill the middle and bottom rows.
+     Manual overrides keep applying to the middle row, as they
+     did to the lower row in the two-row layout. */
   if(overrides.indication!==null){
     base=[indicationRow(INDICATIONS[overrides.indication].text),
-          applyOverrides(departureRow(deps,depIndex))];
+          applyOverrides(departureRow(deps,depIndex)),
+          departureRow(deps,depIndex+1)];
   }else if(specialShown){
     base=[indicationRow(INDICATIONS[specialCount%INDICATIONS.length].text),
-          applyOverrides(departureRow(deps,depIndex))];
+          applyOverrides(departureRow(deps,depIndex)),
+          departureRow(deps,depIndex+1)];
   }else{
     base=[departureRow(deps,depIndex),
-          applyOverrides(departureRow(deps,depIndex+1))];
+          applyOverrides(departureRow(deps,depIndex+1)),
+          departureRow(deps,depIndex+2)];
   }
   return manual?base:liveRows(base);
 }
@@ -1028,12 +1063,12 @@ function computeRows(){
 var rowsEl=document.getElementById("rows");
 rowsEl.innerHTML="";
 var flaps=[];
-for(var r=0;r<2;r++){
+for(var r=0;r<3;r++){
   var rowEl=document.createElement("div");
   rowEl.className="board-row";
   var rowFlaps=[];
   for(var f=0;f<ROW_POOLS.length;f++){
-    var flap=new Flap(ROW_POOLS[f],FIELD_KINDS[f],(r===0?"上段":"下段")+FIELD_LABELS[f]);
+    var flap=new Flap(ROW_POOLS[f],FIELD_KINDS[f],["上段","中段","下段"][r]+FIELD_LABELS[f]);
     rowEl.appendChild(flap.el);
     rowFlaps.push(flap);
   }
@@ -1059,7 +1094,7 @@ function showRows(forceMode){
   prevRows=rows; prevSignature=sig;
   document.getElementById("board").setAttribute("aria-label",
     "京急 羽田空港第1・第2ターミナル駅 1・2番線のパタパタ表示器。京急蒲田・品川・横浜方面。"
-    +rowText(rows[0])+"、"+rowText(rows[1]));
+    +rows.map(rowText).join("、"));
   rows.forEach(function(row,rr){
     var indices=rowPoolIndices(row);
     indices.forEach(function(target,ff){
@@ -1097,11 +1132,14 @@ function launch(){
   depIndex=first;
   var airportLimited=TRAIN_TYPES.findIndex(function(t){return t.id==="airport-limited";});
   var express=TRAIN_TYPES.findIndex(function(t){return t.id==="express";});
+  var limited=TRAIN_TYPES.findIndex(function(t){return t.id==="limited";});
   launchRows=[
     {typeIndex:airportLimited,destIndex:destIndex("成田空港"),
      track:entryAt(d,first).track,minutes:entryAt(d,first).minutes,remarkIndex:0},
     {typeIndex:express,destIndex:destIndex("逗子・葉山"),
-     track:entryAt(d,first+1).track,minutes:entryAt(d,first+1).minutes,remarkIndex:0}
+     track:entryAt(d,first+1).track,minutes:entryAt(d,first+1).minutes,remarkIndex:0},
+    {typeIndex:limited,destIndex:destIndex("金沢文庫"),
+     track:entryAt(d,first+2).track,minutes:entryAt(d,first+2).minutes,remarkIndex:0}
   ];
   showRows("full"); refreshControls();
 }
@@ -1345,7 +1383,7 @@ function fetchLive(){
 
 /* ---------- start ---------- */
 window.addEventListener("pointerdown",unlockFlapSound);
-/* initial full-round spin settling on the next two departures
+/* initial full-round spin settling on the next three departures
    (time fields direct, no extra rounds) */
 (function init(){
   var rows=computeRows();

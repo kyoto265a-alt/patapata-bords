@@ -10,9 +10,9 @@
 *{box-sizing:border-box}html{background:#101010}
 body{margin:0;background:#101010;color:#f2ede2;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
 button{font:inherit;border:0;cursor:pointer;min-height:36px;-webkit-tap-highlight-color:transparent}
-main{width:100%;padding:12px 8px 8px}
-@media(min-width:640px){main{padding-left:12px;padding-right:12px}}
-.controls{margin:0 auto;width:100%;max-width:1320px}
+main{width:100%;padding:10px 4px 8px}
+@media(min-width:640px){main{padding-left:6px;padding-right:6px}}
+.controls{margin:0 auto;width:100%}
 .board,.controls{touch-action:manipulation}
 /* Double-tap (board or empty area) hides the control panel for a
    clean display-only view; double-tap again brings it back. */
@@ -26,7 +26,7 @@ body.controls-hidden .fs-stage.fs-pseudo .fs-note,
 body.controls-hidden .fs-stage:fullscreen .fs-rotate-hint,
 body.controls-hidden .fs-stage.fs-pseudo .fs-rotate-hint{display:none}
 body.controls-hidden .fs-stage:fullscreen .board,
-body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),58.5cqw)}
+body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),44.2cqw)}
 .status{margin-top:12px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 4px;font-size:13px;color:#b8b0a0}
 .status .right{text-align:right}
 .grid2{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -64,8 +64,8 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 
 .board {
   background: linear-gradient(180deg, #241c16 0%, #171310 12%, #14100d 100%);
-  border-radius: 3.2cqw;
-  padding: 3cqw 3.5cqw 3.6cqw;
+  border-radius: 2.4cqw;
+  padding: 2cqw 2.6cqw 2.4cqw;
   box-shadow:
     0 18px 40px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
@@ -94,7 +94,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
   align-items: center;
   gap: 1.6cqw;
   font-weight: 700;
-  font-size: 5.4cqw;
+  font-size: 4.3cqw;
   line-height: 1.15;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -102,8 +102,8 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 
 .board-plane-box {
   flex: none;
-  width: 7.4cqw;
-  height: 7.4cqw;
+  width: 5.8cqw;
+  height: 5.8cqw;
   background: #f7f4ee;
   border-radius: 1.4cqw;
   display: grid;
@@ -112,14 +112,14 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 }
 
 .board-plane-box svg {
-  width: 5.6cqw;
-  height: 5.6cqw;
+  width: 4.4cqw;
+  height: 4.4cqw;
   transform: rotate(-45deg);
 }
 
 .board-direction-en {
-  margin-top: 0.8cqw;
-  font-size: 2.7cqw;
+  margin-top: 0.5cqw;
+  font-size: 2.1cqw;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: #e8e2d6;
@@ -128,7 +128,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 
 .board-platform {
   flex: none;
-  font-size: 12.5cqw;
+  font-size: 8.6cqw;
   font-weight: 800;
   line-height: 0.95;
   padding-right: 0.5cqw;
@@ -141,19 +141,25 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
      minute flap because the time colon is printed on the right
      side inside the hour flap itself — there is no separate
      colon flap (or its gaps) between the hour and minute
-     digits (うーちゃん, 2026-12-27). */
-  grid-template-columns: 300fr 650fr 180fr 140fr 300fr;
+     digits (うーちゃん, 2026-12-27). 備考 was widened 1.5×
+     (510fr of 1780fr = 28.6% of the columns) and is now a
+     further 1.5× on screen: 870fr of 2025fr = 43.0%. The
+     extra width comes from 種別・行先, whose kanji are also
+     set a little smaller (see faceHTML); the hour/minute
+     shares are unchanged so the time keeps its size
+     (うーちゃん, 2026-12-27). */
+  grid-template-columns: 250fr 540fr 205fr 160fr 870fr;
   column-gap: 1.1cqw;
 }
 
 .board-labels {
-  margin-top: 2.2cqw;
-  margin-bottom: 1.2cqw;
+  margin-top: 1.2cqw;
+  margin-bottom: 0.7cqw;
   align-items: end;
 }
 
 .board-label {
-  font-size: 2.9cqw;
+  font-size: 2.2cqw;
   font-weight: 700;
   line-height: 1.1;
   white-space: nowrap;
@@ -161,7 +167,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 
 .board-label small {
   display: block;
-  font-size: 1.95cqw;
+  font-size: 1.5cqw;
   font-weight: 600;
   color: #cfc7b8;
   letter-spacing: 0.03em;
@@ -175,14 +181,15 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 .board-rows {
   display: flex;
   flex-direction: column;
-  gap: 1.4cqw;
+  gap: 0.9cqw;
 }
 
 .board-row {
-  /* Narrower vertically than before (15cqw), then a bit more
-     again at うーちゃん's request (2026-12-27); the kanji and
-     English sub-line still fit with margin. */
-  height: 12.6cqw;
+  /* Wide-rectangle board (うーちゃん, 2026-12-27): rows are
+     much shorter against the full width (~2.25:1 housing),
+     shortened a little more again (9.4→8.4cqw), and the flap
+     type below is sized to this height. */
+  height: 8.4cqw;
 }
 
 /* --- one flap unit -------------------------------------------------- */
@@ -190,7 +197,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 .flap {
   position: relative;
   height: 100%;
-  border-radius: 0.9cqw;
+  border-radius: 0.7cqw;
   overflow: hidden;
   background: #0c0c0e;
   perspective: 170cqw;
@@ -301,8 +308,8 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 }
 
 .flap-plane {
-  width: 3.7cqw;
-  height: 3.7cqw;
+  width: 2.35cqw;
+  height: 2.35cqw;
   flex: none;
   transform: rotate(-45deg);
 }
@@ -318,13 +325,13 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
   width: 100%;
   box-sizing: border-box;
   justify-content: flex-end;
-  padding-right: 2.2cqw;
+  padding-right: 1.9cqw;
   transform-origin: 100% 50%;
 }
 
 .flap-hour-colon {
   position: absolute;
-  right: 0.3cqw;
+  right: 0.25cqw;
   top: 0;
   line-height: 1.12;
 }
@@ -341,7 +348,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 }
 
 .flap-sub {
-  margin-top: 0.4cqw;
+  margin-top: 0.3cqw;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: 0.02em;
@@ -379,7 +386,8 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 }
 
 .pos-plate {
-  height: 10.8cqw;
+  /* Shortened with the train rows (7.8→7.0cqw). */
+  height: 7.0cqw;
 }
 
 .pos-flap-face {
@@ -418,7 +426,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
   transform: translate(-50%, -50%);
   width: 0.45cqw;
   min-width: 2px;
-  height: 3.4cqw;
+  height: 2.6cqw;
   background: #2b2b2b;
 }
 
@@ -427,8 +435,8 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
    station name only inside. */
 .pos-flap-arrow {
   position: absolute;
-  top: 0.7cqw;
-  bottom: 0.7cqw;
+  top: 0.55cqw;
+  bottom: 0.55cqw;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -438,13 +446,13 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
   line-height: 1.2;
   white-space: nowrap;
   clip-path: polygon(
-    2.6cqw 0,
+    2.2cqw 0,
     100% 0,
     100% 100%,
-    2.6cqw 100%,
+    2.2cqw 100%,
     0 50%
   );
-  padding-left: 2.6cqw;
+  padding-left: 2.2cqw;
   z-index: 1;
   filter: drop-shadow(0 0.4cqw 0.5cqw rgba(0, 0, 0, 0.35));
 }
@@ -463,7 +471,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
   border-radius: 1cqw;
   background: rgba(23, 19, 16, 0.78);
   color: #f2ede2;
-  font-size: 1.9cqw;
+  font-size: 1.5cqw;
   font-weight: 700;
   line-height: 1.4;
   pointer-events: none;
@@ -474,7 +482,7 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
    fullscreen (:fullscreen) or the pseudo-fullscreen overlay used
    when the host webview refuses the Fullscreen API, the board
    scales proportionally (cqw inside) to fill the screen keeping
-   its aspect ratio (~1.40 wide), controls stay reachable below. */
+   its aspect ratio (~2.25 wide), controls stay reachable below. */
 
 .fs-stage {
   position: relative;
@@ -520,54 +528,54 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),5
 }
 .fs-stage:fullscreen .board,
 .fs-stage.fs-pseudo .board {
-  height: min(calc(100dvh - 92px), 58.5cqw);
+  height: min(calc(100dvh - 92px), 44.2cqw);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 1.4cqw 2cqw;
+  padding: 1.1cqw 1.8cqw;
   border-radius: 2cqw;
 }
 .fs-stage:fullscreen .board-direction,
 .fs-stage.fs-pseudo .board-direction {
-  font-size: 4.6cqw;
+  font-size: 3.7cqw;
 }
 .fs-stage:fullscreen .board-plane-box,
 .fs-stage.fs-pseudo .board-plane-box {
-  width: 6.2cqw;
-  height: 6.2cqw;
+  width: 5cqw;
+  height: 5cqw;
 }
 .fs-stage:fullscreen .board-plane-box svg,
 .fs-stage.fs-pseudo .board-plane-box svg {
-  width: 4.7cqw;
-  height: 4.7cqw;
+  width: 3.8cqw;
+  height: 3.8cqw;
 }
 .fs-stage:fullscreen .board-direction-en,
 .fs-stage.fs-pseudo .board-direction-en {
   margin-top: 0.4cqw;
-  font-size: 2.3cqw;
+  font-size: 1.85cqw;
 }
 .fs-stage:fullscreen .board-platform,
 .fs-stage.fs-pseudo .board-platform {
-  font-size: 10.5cqw;
+  font-size: 7.6cqw;
 }
 .fs-stage:fullscreen .board-labels,
 .fs-stage.fs-pseudo .board-labels {
-  margin-top: 0.8cqw;
-  margin-bottom: 0.6cqw;
+  margin-top: 0.7cqw;
+  margin-bottom: 0.5cqw;
 }
 .fs-stage:fullscreen .board-label,
 .fs-stage.fs-pseudo .board-label {
-  font-size: 2.4cqw;
+  font-size: 1.95cqw;
 }
 .fs-stage:fullscreen .board-label small,
 .fs-stage.fs-pseudo .board-label small {
-  font-size: 1.6cqw;
+  font-size: 1.3cqw;
 }
 .fs-stage:fullscreen .board-rows,
 .fs-stage.fs-pseudo .board-rows {
   flex: 1 1 auto;
   min-height: 0;
-  gap: 1cqw;
+  gap: 0.8cqw;
 }
 .fs-stage:fullscreen .board-row,
 .fs-stage.fs-pseudo .board-row {
@@ -896,15 +904,19 @@ function fit(text,availCqw,maxCqw,condenseBelow){
  return{fontSize:size+"cqw",transform:"scaleX("+scaleX+")"};}
 function faceHTML(value,kind){
  if(!value.text)return '<div class="flap-face" style="background:'+(value.bg||"#0c0c0e")+'"></div>';
- var main,subSize="1.9cqw";
- if(kind==="type"){main=fit(value.text,value.plane?9.4:14.0,6.4,0.78);
-  subSize=value.sub&&value.sub.length>12?"1.45cqw":"1.9cqw";}
- else if(kind==="dest"){main=fit(value.text,27.5,7.0,0.62);
-  subSize=Math.min(2.3,62/Math.max(10,(value.sub||"").length))+"cqw";}
- else if(kind==="remarks"){main=fit(value.text,10.8,3.7,0.58);
-  subSize=value.sub&&value.sub.length>11?"1.35cqw":"1.6cqw";}
- else main={fontSize:"6.9cqw",transform:"scaleX(0.92)"};
- if(kind==="dest")main={fontSize:main.fontSize,transform:main.transform+" translateY(-0.65cqw)"};
+ var main,subSize="1.45cqw";
+ /* 種別・行先 kanji a little smaller again (max 4.2→3.8 and
+    4.5→4.0cqw, fit widths and English sub scaled with them,
+    うーちゃん 2026-12-27); 備考 fit width ×1.5 with its
+    wider flap. */
+ if(kind==="type"){main=fit(value.text,value.plane?5.3:8.5,3.8,0.78);
+  subSize=value.sub&&value.sub.length>12?"0.82cqw":"1.1cqw";}
+ else if(kind==="dest"){main=fit(value.text,18.0,4.0,0.62);
+  subSize=Math.min(1.3,30/Math.max(10,(value.sub||"").length))+"cqw";}
+ else if(kind==="remarks"){main=fit(value.text,24.3,3.0,0.58);
+  subSize=value.sub&&value.sub.length>11?"1.05cqw":"1.25cqw";}
+ else main={fontSize:"6.0cqw",transform:"scaleX(0.92)"};
+ if(kind==="dest")main={fontSize:main.fontSize,transform:main.transform+" translateY(-0.4cqw)"};
  return '<div class="flap-face flap-face-'+kind+'" style="background:'+(value.bg||"#0c0c0e")+'">'
   +'<div class="flap-text"><div class="'+(value.colon?"flap-main flap-main-hour":"flap-main")
   +'" style="font-size:'+main.fontSize+';transform:'+main.transform+'">'
@@ -997,7 +1009,7 @@ function plateFaceHTML(face){
   html+='<div class="pos-flap-tick" style="left:'+(i*20+10)+'%"></div>';});
  face.arrows.forEach(function(arrow){
   var chars=[...arrow.name].length;
-  var style=chars>=4?"font-size:3.55cqw;transform:scaleX(0.92)":"font-size:4.4cqw";
+  var style=chars>=4?"font-size:2.8cqw;transform:scaleX(0.92)":"font-size:3.4cqw";
   html+='<div class="pos-flap-arrow'+(arrow.main?"":" pos-dim")
    +'" style="left:calc('+(arrow.index*20)+'% + 0.5cqw);width:calc(20% - 1cqw)">'
    +'<span style="'+style+'">'+esc(arrow.name)+"</span></div>";});
