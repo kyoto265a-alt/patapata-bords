@@ -781,7 +781,9 @@ var REMARKS=[{label:"空白",value:BLANK},{label:"遅れています",value:{tex
 var REMARKS_POOL=REMARKS.map(function(r){return r.value;});
 function remarkIndexForDelay(minutes,delayedUnknown){
  if(minutes===null||minutes===undefined)return delayedUnknown?1:0;
- if(minutes<=0)return 0; if(minutes<5)return 1;
+ /* 5分以下の遅れは「遅れています」等の表示をしない
+    (うーちゃん, 2026-12-27)。6分以上から備考に出す。 */
+ if(minutes<=5)return 0;
  if(minutes>=60)return REMARKS.length-1;
  return Math.min(55,Math.max(5,Math.round(minutes/5)*5))/5+1;
 }
@@ -1294,7 +1296,10 @@ function liveRows(base,live,platform,depIndex,dayType){
  function stoppingRowFromLive(t){var di=destIndexByName(t.destName);
   return{typeIndex:0,destIndex:di===null?nextStopping.destIndex:di,
    minutes:nextStopping.minutes,
-   remarkIndex:remarkIndexForDelay(t.delayMinutes,false)||opRemark};}
+   /* この列車の遅れが5分以下と分かっているときは、運行情報側の
+      遅れ表示で上書きしない。 */
+   remarkIndex:(t.delayMinutes>0&&t.delayMinutes<=5)?0
+    :(remarkIndexForDelay(t.delayMinutes,false)||opRemark)};}
  if(isPassing(primary)){
   var lower=(approaching&&!isPassing(approaching))
    ?stoppingRowFromLive(approaching)
