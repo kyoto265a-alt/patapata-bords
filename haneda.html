@@ -140,8 +140,13 @@ body.panel-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),48cq
      備考 is 675fr = a further 1.5x its former 450fr
      （備考欄はさらに1.5倍にして）; main's max-width grew by the
      same total (1880→2125px) so the other columns keep their
-     size on wide screens. */
-  grid-template-columns: 270fr 600fr 175fr 135fr 100fr 675fr;
+     size on wide screens.
+     種別 is 310fr, a little wider than its former 270fr
+     （種別の文字の大きさはそのままにして、種別の列の横幅を
+     少し広げて）: faceHTML's 種別 fit is untouched, so the
+     glyphs keep exactly their cqw size and only gain margin
+     inside the wider leaf; the other columns give up ~2%. */
+  grid-template-columns: 310fr 600fr 175fr 135fr 100fr 675fr;
   column-gap: 0.9cqw;
 }
 

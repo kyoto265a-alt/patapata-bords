@@ -147,8 +147,11 @@ body.controls-hidden .fs-stage.fs-pseudo .board{height:min(calc(100dvh - 16px),4
      extra width comes from 種別・行先, whose kanji are also
      set a little smaller (see faceHTML); the hour/minute
      shares are unchanged so the time keeps its size
-     (うーちゃん, 2026-12-27). */
-  grid-template-columns: 250fr 540fr 205fr 160fr 870fr;
+     (うーちゃん, 2026-12-27). 種別 column then widened a
+     little (250→290fr, taken from 行先 540→500fr) with the
+     種別 type size left exactly as it was — see faceHTML,
+     whose fit width is unchanged (うーちゃん, 2026-12-27). */
+  grid-template-columns: 290fr 500fr 205fr 160fr 870fr;
   column-gap: 1.1cqw;
 }
 
